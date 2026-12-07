@@ -107,6 +107,8 @@
             </MenuItem>
 
             <MenuItem Header="{x:Static constants:UiText.HelpMenu}">
+                <MenuItem Header="{x:Static constants:UpdateText.MenuItem}"
+                          Command="{Binding Updates.CheckForUpdatesCommand}" />
                 <MenuItem Header="{x:Static constants:UiText.AboutMenuItem}"
                           Command="{Binding ShowAboutCommand}" />
             </MenuItem>
@@ -120,9 +122,12 @@
                    BorderThickness="{x:Static constants:UiLayoutConstants.StatusBarBorderThickness}">
             <TextBlock Foreground="{Binding Foreground, ElementName=ApplicationStatusBar}"
                        Text="{Binding StatusText}" />
+            <TextBlock Foreground="{Binding Foreground, ElementName=ApplicationStatusBar}"
+                       Text="{Binding Updates.StatusText}" />
         </StatusBar>
 
         <TabControl SelectedIndex="0"
+                    SelectionChanged="ContentTabs_SelectionChanged"
                     Background="{DynamicResource {x:Static constants:ThemeResourceKeys.WindowBackground}}"
                     BorderBrush="{DynamicResource {x:Static constants:ThemeResourceKeys.MenuBorder}}">
             <TabControl.Template>                <ControlTemplate TargetType="TabControl">                    <DockPanel Background="{TemplateBinding Background}"                               KeyboardNavigation.TabNavigation="Local">                        <Border DockPanel.Dock="Top"                                Background="{DynamicResource {x:Static constants:ThemeResourceKeys.MenuBackground}}"                                BorderBrush="{TemplateBinding BorderBrush}"                                BorderThickness="0,0,0,1">                            <TabPanel IsItemsHost="True"                                      KeyboardNavigation.TabIndex="1" />                        </Border>                        <ContentPresenter x:Name="PART_SelectedContentHost"                                          ContentSource="SelectedContent" />                    </DockPanel>                </ControlTemplate>            </TabControl.Template>            <TabControl.Resources>

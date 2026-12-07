@@ -7,6 +7,7 @@ using System.ComponentModel;
 using System.IO;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Threading;
 
 namespace MDRead;
@@ -22,6 +23,7 @@ public partial class MainWindow : Window, IEditorTextOperations
     private TaskCompletionSource<bool>? _previewReady;
     private ulong? _previewNavigationId;
     private MarkdownSynchronizationHighlight? _markdownHighlight;
+    private bool _updateHandoffPending;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="MainWindow"/> class.
@@ -46,6 +48,7 @@ public partial class MainWindow : Window, IEditorTextOperations
 
         _viewModel = viewModel;
         DataContext = viewModel;
+        Closed += (_, _) => viewModel.Updates?.CheckForUpdatesCommand.Cancel();
         viewModel.PropertyChanged += ViewModel_PropertyChanged;
         viewModel.CloseRequested += ViewModel_CloseRequested;
 
@@ -102,11 +105,83 @@ public partial class MainWindow : Window, IEditorTextOperations
         }
     });
 
+    /// <summary>
+    /// Transfers keyboard focus to the content of the newly selected tab.
+    /// </summary>
+    private void ContentTabs_SelectionChanged(object sender, SelectionChangedEventArgs eventArgs)
+    {
+        if (!IsLoaded || eventArgs.OriginalSource != sender)
+        {
+            return;
+        }
+
+        if (MarkdownTab.IsSelected)
+        {
+            FocusEditor();
+        }
+        else
+        {
+            FocusPreview();
+        }
+    }
+
+    /// <summary>
+    /// Focuses the initialized preview after the tab content has been laid out.
+    /// </summary>
+    private void FocusPreview() => Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+    {
+        if (HtmlTab.IsSelected && PreviewBrowser.IsVisible && PreviewBrowser.CoreWebView2 is not null)
+        {
+            PreviewBrowser.Focus();
+        }
+    });
+
     /// <inheritdoc />
     public void SynchronizeHtmlPreview() => _ = SynchronizeHtmlPreviewAsync();
 
     /// <inheritdoc />
     public void SynchronizeMarkdownEditor() => _ = SynchronizeMarkdownEditorAsync();
+
+    /// <summary>
+    /// Resolves unsaved changes on the UI thread after the update has been verified.
+    /// </summary>
+    internal bool PrepareUpdateShutdown() => Dispatcher.Invoke(() =>
+    {
+        if (!IsVisible || !ViewModel.CanClose())
+        {
+            return false;
+        }
+
+        Environment.SetEnvironmentVariable(
+            UpdateText.HandoffThemeVariable,
+            ViewModel.IsDarkTheme ? ApplicationConstants.DarkThemeArgument : ApplicationConstants.LightThemeArgument);
+        _updateHandoffPending = true;
+        IsEnabled = false;
+        return true;
+    });
+
+    /// <summary>
+    /// Closes the authorized window after successful handoff or restores editing after failure.
+    /// </summary>
+    internal void FinishUpdateHandoff(bool readyToExit)
+    {
+        if (!_updateHandoffPending)
+        {
+            return;
+        }
+
+        _updateHandoffPending = false;
+        Environment.SetEnvironmentVariable(UpdateText.HandoffThemeVariable, null);
+        if (readyToExit)
+        {
+            Closing -= Window_Closing;
+            Close();
+        }
+        else
+        {
+            IsEnabled = true;
+        }
+    }
 
     private MainWindowViewModel ViewModel =>
         _viewModel ?? throw new InvalidOperationException(AppText.ViewModelNotAttached);
@@ -130,6 +205,7 @@ public partial class MainWindow : Window, IEditorTextOperations
         PreviewBrowser.CoreWebView2.NewWindowRequested += Preview_NewWindowRequested;
         PreviewBrowser.CoreWebView2.WebMessageReceived += Preview_WebMessageReceived;
         ViewModel.InitializePreview();
+        FocusPreview();
     }
 
     private static Task<CoreWebView2Environment> CreateWebView2EnvironmentAsync()
@@ -407,7 +483,7 @@ public partial class MainWindow : Window, IEditorTextOperations
 
     private void Window_Closing(object? sender, CancelEventArgs eventArgs)
     {
-        if (_viewModel is not null && !_viewModel.CanClose())
+        if (_updateHandoffPending || (_viewModel is not null && !_viewModel.CanClose()))
         {
             eventArgs.Cancel = true;
         }

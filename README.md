@@ -53,6 +53,16 @@ Install the .NET 10 SDK on Windows and double-click `Publish.BAT` in File Explor
 It runs `Publish.ps1` and keeps the console open so you can read the result.
 The script writes a self-contained Windows x64 executable to `publish\MDRead.exe`.
 
+## Updates
+
+The standalone executable checks GitHub Releases at startup and offers to
+install newer stable versions. Use **Help → Check for Updates…** to check on
+demand. Keep `MDRead.exe` in a writable local NTFS directory to allow in-place
+updates.
+
+When publishing a release, use a dotted version tag such as `v1.4.14` that
+matches the executable version, and attach the published file as `MDRead.exe`.
+
 ## Supported Markdown
 
 MDRead uses the

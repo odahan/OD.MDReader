@@ -99,6 +99,11 @@ internal partial class MainWindowViewModel : ObservableObject
     /// </summary>
     public ObservableCollection<RecentFileEntry> RecentFiles { get; } = [];
 
+    /// <summary>
+    /// Gets the update commands for the running application.
+    /// </summary>
+    public UpdateViewModel? Updates { get; init; }
+
     /// <summary>Gets the Markdown snapshot used by the latest generated preview.</summary>
     internal string? PreviewSource { get; private set; }
 

@@ -17,6 +17,9 @@ internal enum DialogButtonSet
     /// <summary>Displays affirmative and negative buttons.</summary>
     YesNo,
 
+    /// <summary>Displays update and defer buttons.</summary>
+    UpdateLater,
+
     /// <summary>Displays affirmative, negative, and cancel buttons.</summary>
     YesNoCancel
 }
@@ -37,7 +40,7 @@ internal static class ThemedDialog
     /// <param name="showApplicationIcon">Whether to display the application icon above the message.</param>
     /// <returns>The selected button result.</returns>
     public static MessageBoxResult Show(
-        Window owner,
+        Window? owner,
         string message,
         string title,
         DialogButtonSet buttonSet,
@@ -75,6 +78,11 @@ internal static class ThemedDialog
         {
             AddButton(AppText.OkButton, MessageBoxResult.OK, true);
         }
+        else if (buttonSet == DialogButtonSet.UpdateLater)
+        {
+            AddButton(UpdateText.UpdateButton, MessageBoxResult.Yes, true);
+            AddButton(UpdateText.LaterButton, MessageBoxResult.No);
+        }
         else
         {
             AddButton(AppText.YesButton, MessageBoxResult.Yes, true);
@@ -91,14 +99,16 @@ internal static class ThemedDialog
     }
 
     private static Window CreateDialog(
-        Window owner,
+        Window? owner,
         string title,
         ThemePalette palette) =>
         new()
         {
             Title = title,
             Owner = owner,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            WindowStartupLocation = owner is null
+                ? WindowStartupLocation.CenterScreen
+                : WindowStartupLocation.CenterOwner,
             SizeToContent = SizeToContent.WidthAndHeight,
             MinWidth = UiLayoutConstants.DialogMinimumWidth,
             MaxWidth = UiLayoutConstants.DialogMaximumWidth,

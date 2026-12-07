@@ -51,6 +51,17 @@ internal sealed class DialogService : IDialogService
             DialogButtonSet.YesNo,
             _isDarkThemeProvider()) == MessageBoxResult.Yes;
 
+    /// <summary>
+    /// Asks whether to install an available update.
+    /// </summary>
+    public bool ConfirmUpdate(string message) =>
+        ThemedDialog.Show(
+            _owner,
+            message,
+            UpdateText.Title,
+            DialogButtonSet.UpdateLater,
+            _isDarkThemeProvider()) == MessageBoxResult.Yes;
+
     /// <inheritdoc />
     public DialogChoice ConfirmSave(string message, string? title = null)
     {

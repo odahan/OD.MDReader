@@ -2,6 +2,7 @@ using MDRead.Constants;
 using MDRead.Services;
 using MDRead.ViewModels;
 using Microsoft.Web.WebView2.Core;
+using OD.GitHubUpdater;
 using System.Windows;
 using System.Windows.Threading;
 
@@ -39,11 +40,24 @@ public partial class App : Application
                 new FileAssociationService(),
                 new ShellLauncher(),
                 new JsonSettingsService(),
-                e.Args);
+                e.Args)
+            {
+                Updates = new UpdateViewModel(
+                    new GitHubUpdater(new UpdateOptions
+                    {
+                        Owner = "odahan",
+                        Repository = "OD.MDReader",
+                        AssetName = "MDRead.exe"
+                    }),
+                    dialogService,
+                    window.PrepareUpdateShutdown,
+                    window.FinishUpdateHandoff)
+            };
 
             window.AttachViewModel(viewModel);
             MainWindow = window;
             window.Show();
+            _ = viewModel.Updates.CheckForUpdatesCommand.ExecuteAsync(true);
         }
         catch (Exception exception)
         {
