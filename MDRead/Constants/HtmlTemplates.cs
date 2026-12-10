@@ -34,10 +34,26 @@ internal static class HtmlTemplates
     public const string ClickInterceptionScript =
         "<script>document.addEventListener('click',function(e){" +
         "var a=e.target.closest('a');if(!a)return;" +
-        "var h=a.getAttribute('href');if(h&&h.charAt(0)==='#')return;" +
+        "var h=a.getAttribute('href');if(!h)return;" +
+        "if(h.charAt(0)==='#')return;" +
         "var target=h&&/^\\/[A-Za-z]:\\//.test(h)?h:a.href;" +
         "if(target){e.preventDefault();" +
         "window.chrome.webview.postMessage(target);}},true);</script>";
+
+    /// <summary>
+    /// Gets the script that forwards preview keyboard shortcuts to the WPF host.
+    /// </summary>
+    public const string KeyboardInterceptionScript =
+        "<script>document.addEventListener('keydown',function(e){var c=null;" +
+        "if(e.key==='Escape'&&!e.ctrlKey&&!e.altKey&&!e.shiftKey){c='exit';}" +
+        "else if(e.ctrlKey&&!e.altKey){var k=e.key.toLowerCase();" +
+        "if(!e.shiftKey&&k==='s'){c='save';}" +
+        "else if(!e.shiftKey&&k==='o'){c='open';}" +
+        "else if(!e.shiftKey&&k==='n'){c='new';}" +
+        "else if(e.shiftKey&&k==='s'){c='save-as';}}" +
+        "else if(e.altKey&&!e.ctrlKey&&!e.shiftKey&&e.key==='ArrowLeft'){c='back';}" +
+        "if(c){e.preventDefault();window.chrome.webview.postMessage(" +
+        "'mdread-command:'+c);}},true);</script>";
 
     /// <summary>
     /// Creates a script that reloads relative image resources without using a cached response.
@@ -78,8 +94,14 @@ internal static class HtmlTemplates
         "html,body{scrollbar-face-color:#525252;scrollbar-track-color:#1e1e1e;" +
         "scrollbar-arrow-color:#d8d8d8;scrollbar-shadow-color:#1e1e1e;" +
         "scrollbar-highlight-color:#525252;scrollbar-3dlight-color:#1e1e1e;" +
-        "scrollbar-darkshadow-color:#1e1e1e;scrollbar-base-color:#303030;" +
-        "scrollbar-color:#525252 #1e1e1e}";
+        "scrollbar-darkshadow-color:#1e1e1e;scrollbar-base-color:#303030}" +
+        "@supports not selector(::-webkit-scrollbar){" +
+        "html,body{scrollbar-color:#525252 #1e1e1e}}" +
+        "::-webkit-scrollbar{width:12px;height:12px}" +
+        "::-webkit-scrollbar-track{background:transparent}" +
+        "::-webkit-scrollbar-thumb{background:#525252;border-radius:6px}" +
+        "::-webkit-scrollbar-thumb:hover{background:#6b6b6b}" +
+        "::-webkit-scrollbar-corner{background:#1e1e1e}";
 
     /// <summary>Gets the light preview-theme styles.</summary>
     public const string LightStyles =
@@ -91,8 +113,14 @@ internal static class HtmlTemplates
         "html,body{scrollbar-face-color:#a7b1bd;scrollbar-track-color:#f2f4f7;" +
         "scrollbar-arrow-color:#253143;scrollbar-shadow-color:#f2f4f7;" +
         "scrollbar-highlight-color:#c5cdd6;scrollbar-3dlight-color:#f2f4f7;" +
-        "scrollbar-darkshadow-color:#d7dce3;scrollbar-base-color:#d7dce3;" +
-        "scrollbar-color:#a7b1bd #f2f4f7}";
+        "scrollbar-darkshadow-color:#d7dce3;scrollbar-base-color:#d7dce3}" +
+        "@supports not selector(::-webkit-scrollbar){" +
+        "html,body{scrollbar-color:#a7b1bd #f2f4f7}}" +
+        "::-webkit-scrollbar{width:12px;height:12px}" +
+        "::-webkit-scrollbar-track{background:transparent}" +
+        "::-webkit-scrollbar-thumb{background:#a7b1bd;border-radius:6px}" +
+        "::-webkit-scrollbar-thumb:hover{background:#8d99a7}" +
+        "::-webkit-scrollbar-corner{background:#f2f4f7}";
 
     /// <summary>
     /// Builds a complete standalone HTML document.

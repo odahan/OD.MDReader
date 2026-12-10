@@ -7,14 +7,16 @@ MDRead is a Windows desktop application for reading and editing Markdown files a
 - Reads, edits, and creates Markdown files.
 - Opens `.md` and `.markdown` files and displays them as a clean HTML page.
 - Opens Markdown files dropped from File Explorer or compatible applications.
-- Uses a dark theme by default; a light theme can be selected at any time.
-- Supports command-line opening: `MDRead --Dark path\\to\\document.md`.
+- Uses a dark theme by default; switch between light and dark themes from the **View** menu at any time.
+- Supports command-line opening: `MDRead --dark path\to\document.md`.
 - Opens on the **HTML** preview tab. Switch to **Markdown** to edit the source.
-- Applies the selected theme to the tab bar and marks the active tab in blue.
-- Includes an editor toolbar for headings, bold, italic, links, lists, inline code, and quotes.
-- Saves Markdown in place or with **Save as**.
-- Exports a standalone HTML5 document with all CSS embedded.
-- Closes with `Esc` from the **HTML** tab.
+- Applies the selected theme to the tab bar, title bar, preview surface, and marks the active tab in blue.
+- Includes an editor toolbar for headings, bold, italic, underline, strikethrough, links, images, bulleted and numbered lists, inline code, code blocks, quotes, horizontal rules, and word wrap.
+- Saves Markdown in place or with **Save as**. An asterisk in the title bar marks unsaved changes.
+- Keeps a recent-file list, and can reopen the last document at startup.
+- Preserves the source encoding (UTF-8, UTF-8 with BOM, UTF-16, UTF-32, or legacy single-byte files) when saving.
+- Exports a standalone HTML5 document with all CSS embedded and no preview-host references.
+- Closes with `Esc` from the **HTML** tab, including while the preview has keyboard focus.
 
 ## Requirements
 
@@ -31,10 +33,12 @@ Download and run `MDRead.exe` from the [GitHub releases](https://github.com/odah
 - Start MDRead with a file path to open it directly from a command line:
 
 ```text
-MDRead.exe "C:\\Documents\\notes.md"
+MDRead.exe "C:\Documents\notes.md"
 ```
 
 - Use **File → New** to create a new Markdown document, then save it as a `.md` file.
+- Use **File → Recent files** to reopen a document, and **File → Clear recent files** to reset the list.
+- Use **View → Reopen last document on startup** to restore the most recently opened document automatically.
 
 If you do not already use another Markdown reader or editor, associating `.md` files with MDRead in Windows makes opening them from File Explorer more convenient.
 
@@ -46,6 +50,26 @@ The synchronization button is the first control in each tab's toolbar.
 - In **HTML**, select text with the mouse and click **Sync Markdown** to locate the corresponding source, including a partial selection within a sentence.
 
 The target tab opens, scrolls to the match, and highlights it for 2.5 seconds. Repeated passages are distinguished by their source positions.
+
+## Keyboard shortcuts
+
+| Action | Shortcut |
+| --- | --- |
+| New document | `Ctrl+N` |
+| Open document | `Ctrl+O` |
+| Save | `Ctrl+S` |
+| Save as | `Ctrl+Shift+S` |
+| Back | `Alt+Left Arrow` |
+| Bold | `Ctrl+B` |
+| Italic | `Ctrl+I` |
+| Undo / Redo | `Ctrl+Z` / `Ctrl+Y` |
+| Cut / Copy / Paste | `Ctrl+X` / `Ctrl+C` / `Ctrl+V` |
+
+The Save, Open, New, Back, and Save as shortcuts also work while the HTML preview has keyboard focus.
+
+## Encodings
+
+MDRead detects the source encoding from the byte-order mark and reuses it when saving. Files without a byte-order mark are treated as UTF-8 when the bytes are valid UTF-8; otherwise they are preserved as legacy single-byte (Latin-1) content. New documents are saved as UTF-8 without a byte-order mark.
 
 ## Publish from source
 
@@ -60,7 +84,7 @@ install newer stable versions. Use **Help → Check for Updates…** to check on
 demand. Keep `MDRead.exe` in a writable local NTFS directory to allow in-place
 updates.
 
-When publishing a release, use a dotted version tag such as `v1.4.14` that
+When publishing a release, use a dotted version tag such as `v1.4.15` that
 matches the executable version, and attach the published file as `MDRead.exe`.
 
 ## Supported Markdown
@@ -113,10 +137,16 @@ especially in code examples and paths.
   Markdown file. A link such as `[Details](guide.md#details)` opens the linked
   Markdown document and scrolls to its heading in the MDRead preview.
 - The preview and command line accept Windows drive references such as
-  `/E:/docs/guide.md#details` and file URIs such as
-  `file:///E:/docs/guide.md#details`.
-- Potentially dangerous local file types are blocked before Windows can open
-  them.
+  `E:/docs/guide.md#details` or `/E:/docs/guide.md#details`, and file URIs such
+  as `file:///E:/docs/guide.md#details`.
+- Potentially dangerous local file types (executables, scripts, shortcuts,
+  `.url`, `.msc`, `.chm`, `.inf`, `.settingcontent-ms`, and similar handlers)
+  are blocked before Windows can open them.
+- Remote `file://` hosts and UNC targets are blocked so that opening a document
+  cannot trigger network access from a link.
+- Exported HTML is standalone: it contains no preview-host `<base>` element,
+  so relative images and links resolve from the folder where the HTML file is
+  saved.
 
 ## License
 

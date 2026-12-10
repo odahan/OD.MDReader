@@ -65,6 +65,9 @@ internal sealed class FakeDialogService : IDialogService
     /// <summary>Gets the most recent suggested save-file name.</summary>
     public string? LastSuggestedFileName { get; private set; }
 
+    /// <summary>Gets or sets the response returned by the update confirmation.</summary>
+    public bool UpdateConfirmation { get; set; }
+
     /// <summary>Adds a yes-or-no response to the queue.</summary>
     public void EnqueueConfirmation(bool value) => _confirmations.Enqueue(value);
 
@@ -83,6 +86,9 @@ internal sealed class FakeDialogService : IDialogService
     /// <inheritdoc />
     public bool Confirm(string message, string? title = null) =>
         _confirmations.Count > 0 && _confirmations.Dequeue();
+
+    /// <inheritdoc />
+    public bool ConfirmUpdate(string message) => UpdateConfirmation;
 
     /// <inheritdoc />
     public DialogChoice ConfirmSave(string message, string? title = null) =>

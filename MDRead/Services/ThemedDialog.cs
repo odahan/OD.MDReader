@@ -1,6 +1,7 @@
 using MDRead.Constants;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
@@ -59,6 +60,7 @@ internal static class ThemedDialog
         contentPanel.Children.Add(buttonPanel);
         contentPanel.Children.Add(CreateMessageContent(message, showApplicationIcon));
         dialog.Content = contentPanel;
+        Button? primaryButton = null;
 
         void AddButton(
             string label,
@@ -66,10 +68,18 @@ internal static class ThemedDialog
             bool isPrimary = false)
         {
             var button = CreateButton(label, isPrimary, palette);
+            var isCancel = buttonResult == MessageBoxResult.Cancel;
+            button.IsDefault = isPrimary;
+            button.IsCancel = isCancel;
+            if (isPrimary)
+            {
+                primaryButton = button;
+            }
+
             button.Click += (_, _) =>
             {
                 result = buttonResult;
-                dialog.DialogResult = true;
+                dialog.DialogResult = !isCancel;
             };
             buttonPanel.Children.Add(button);
         }
@@ -94,6 +104,15 @@ internal static class ThemedDialog
             }
         }
 
+        dialog.Loaded += (_, _) => primaryButton?.Focus();
+        dialog.PreviewKeyDown += (_, eventArgs) =>
+        {
+            if (eventArgs.Key == Key.Escape)
+            {
+                eventArgs.Handled = true;
+                dialog.DialogResult = false;
+            }
+        };
         dialog.ShowDialog();
         return result;
     }

@@ -159,6 +159,10 @@ public sealed class MainWindowViewModelSecurityTests
     [InlineData("program.exe")]
     [InlineData("script.ps1")]
     [InlineData("shortcut.lnk")]
+    [InlineData("console.msc")]
+    [InlineData("website.url")]
+    [InlineData("settings.settingcontent-ms")]
+    [InlineData("help.chm")]
     public void OpenPreviewTarget_DangerousLocalFileIsBlocked(string fileName)
     {
         using var temporaryDirectory = new TemporaryDirectory();
@@ -173,6 +177,22 @@ public sealed class MainWindowViewModelSecurityTests
         var message = Assert.Single(context.Dialogs.Messages);
         Assert.Contains(filePath, message.Message);
         Assert.StartsWith("This link was blocked", message.Message);
+    }
+
+    [Theory]
+    [InlineData("file://server/share/document.md")]
+    [InlineData("file:///%5C%5Cserver/share/document.md")]
+    public void OpenPreviewTarget_RemoteFileUriIsBlocked(string target)
+    {
+        var context = new ViewModelTestContext();
+        var viewModel = context.CreateViewModel();
+
+        viewModel.OpenPreviewTarget(target);
+
+        Assert.Empty(context.Shell.Targets);
+        Assert.StartsWith(
+            "This link was blocked",
+            Assert.Single(context.Dialogs.Messages).Message);
     }
 
     [Fact]
@@ -197,7 +217,7 @@ public sealed class MainWindowViewModelSecurityTests
     }
 
     [Fact]
-    public void OpenPreviewTarget_MissingLocalFileIsIgnored()
+    public void OpenPreviewTarget_MissingLocalFileIsReported()
     {
         using var temporaryDirectory = new TemporaryDirectory();
         var filePath = temporaryDirectory.GetPath("missing.txt");
@@ -206,6 +226,59 @@ public sealed class MainWindowViewModelSecurityTests
 
         viewModel.OpenPreviewTarget(new Uri(filePath).AbsoluteUri);
 
+        Assert.Empty(context.Shell.Targets);
+        Assert.Empty(context.Dialogs.Messages);
+        Assert.Equal(
+            string.Format(AppText.MissingLocalFileStatusFormat, filePath),
+            viewModel.StatusText);
+    }
+
+    [Theory]
+    [InlineData("http://mdread-preview.invalid/document.md")]
+    [InlineData("file://mdread-preview.invalid/share/document.md")]
+    public void OpenPreviewTarget_NonHttpsVirtualHostIsNotMapped(string target)
+    {
+        var context = new ViewModelTestContext();
+        var viewModel = context.CreateViewModel();
+
+        viewModel.OpenPreviewTarget(target);
+
+        Assert.Empty(context.Shell.Targets);
+    }
+
+    [Fact]
+    public void OpenPreviewTarget_DriveQualifiedPathOpensDocument()
+    {
+        using var temporaryDirectory = new TemporaryDirectory();
+        var documentPath = temporaryDirectory.GetPath("drive.md");
+        File.WriteAllText(documentPath, "# Drive");
+        var context = new ViewModelTestContext();
+        var viewModel = context.CreateViewModel();
+
+        viewModel.OpenPreviewTarget(
+            documentPath.Replace(Path.DirectorySeparatorChar, '/'));
+
+        Assert.Equal("# Drive", viewModel.MarkdownText);
+        Assert.Equal(documentPath, viewModel.StatusText);
+    }
+
+    [Fact]
+    public void OpenPreviewTarget_EncodedSeparatorInVirtualPathIsRejected()
+    {
+        using var temporaryDirectory = new TemporaryDirectory();
+        var documentPath = temporaryDirectory.GetPath("document.md");
+        File.WriteAllText(documentPath, "# Document");
+        var context = new ViewModelTestContext();
+        var viewModel = context.CreateViewModel(documentPath);
+        viewModel.InitializePreview();
+        var status = viewModel.StatusText;
+        var markdown = viewModel.MarkdownText;
+
+        viewModel.OpenPreviewTarget(
+            WebView2Constants.PreviewVirtualHostAddress + "escape%5Cdocument.md");
+
+        Assert.Equal(status, viewModel.StatusText);
+        Assert.Equal(markdown, viewModel.MarkdownText);
         Assert.Empty(context.Shell.Targets);
         Assert.Empty(context.Dialogs.Messages);
     }

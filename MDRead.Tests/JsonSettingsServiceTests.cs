@@ -45,8 +45,13 @@ public sealed class JsonSettingsServiceTests
         {
             LastDirectory = temporaryDirectory.Path,
             RecentFiles = ["one.md", "two.md"],
-            EditorHeight = 280,
-            IsDark = false
+            IsDark = false,
+            ReopenLastDocument = true,
+            WindowWidth = 1280,
+            WindowHeight = 720,
+            WindowLeft = 40,
+            WindowTop = 30,
+            IsWindowMaximized = true
         };
 
         service.Save(expected);
@@ -54,8 +59,27 @@ public sealed class JsonSettingsServiceTests
 
         Assert.Equal(expected.LastDirectory, actual.LastDirectory);
         Assert.Equal(expected.RecentFiles, actual.RecentFiles);
-        Assert.Equal(expected.EditorHeight, actual.EditorHeight);
         Assert.Equal(expected.IsDark, actual.IsDark);
+        Assert.Equal(expected.ReopenLastDocument, actual.ReopenLastDocument);
+        Assert.Equal(expected.WindowWidth, actual.WindowWidth);
+        Assert.Equal(expected.WindowHeight, actual.WindowHeight);
+        Assert.Equal(expected.WindowLeft, actual.WindowLeft);
+        Assert.Equal(expected.WindowTop, actual.WindowTop);
+        Assert.Equal(expected.IsWindowMaximized, actual.IsWindowMaximized);
+    }
+
+    [Fact]
+    public void Load_NullRecentFilesReturnsAnEmptyList()
+    {
+        using var temporaryDirectory = new TemporaryDirectory();
+        var settingsPath = temporaryDirectory.GetPath("settings.json");
+        File.WriteAllText(settingsPath, "{\"RecentFiles\":null}");
+        var service = new JsonSettingsService(settingsPath);
+
+        var settings = service.Load();
+
+        Assert.NotNull(settings.RecentFiles);
+        Assert.Empty(settings.RecentFiles);
     }
 
     [Fact]

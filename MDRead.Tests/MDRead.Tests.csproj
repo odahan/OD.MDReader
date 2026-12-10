@@ -6,7 +6,7 @@
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
-    <!-- xUnit v3 rend le projet de test exécutable ; il doit s'aligner sur MDRead qui est autonome (NETSDK1151). -->
+    <!-- xUnit v3 rend le projet de test exÃ©cutable ; il doit s'aligner sur MDRead qui est autonome (NETSDK1151). -->
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
   </PropertyGroup>

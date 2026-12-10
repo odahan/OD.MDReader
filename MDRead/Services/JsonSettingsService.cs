@@ -1,6 +1,7 @@
 using MDRead.Constants;
 using MDRead.Models;
 using System.IO;
+using System.Text;
 using System.Text.Json;
 
 namespace MDRead.Services;
@@ -46,6 +47,8 @@ internal sealed class JsonSettingsService : ISettingsService
             var settings = JsonSerializer.Deserialize<UserSettings>(json)
                 ?? new UserSettings();
 
+            Normalize(settings);
+
             if (ContainsLegacyEditModePreference(json))
             {
                 Save(settings);
@@ -65,16 +68,29 @@ internal sealed class JsonSettingsService : ISettingsService
         {
             return new UserSettings();
         }
+        catch (NotSupportedException)
+        {
+            return new UserSettings();
+        }
+        catch (ArgumentException)
+        {
+            return new UserSettings();
+        }
     }
 
     /// <inheritdoc />
     public void Save(UserSettings settings)
     {
+        var temporaryPath = _settingsPath + ".tmp";
         try
         {
             var directory = Path.GetDirectoryName(_settingsPath)!;
             Directory.CreateDirectory(directory);
-            File.WriteAllText(_settingsPath, JsonSerializer.Serialize(settings));
+            File.WriteAllText(
+                temporaryPath,
+                JsonSerializer.Serialize(settings),
+                new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            File.Move(temporaryPath, _settingsPath, overwrite: true);
         }
         catch (IOException)
         {
@@ -84,6 +100,34 @@ internal sealed class JsonSettingsService : ISettingsService
         {
             // Settings persistence must never interrupt the editing workflow.
         }
+        catch (NotSupportedException)
+        {
+            // Settings persistence must never interrupt the editing workflow.
+        }
+        finally
+        {
+            try
+            {
+                File.Delete(temporaryPath);
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
+        }
+    }
+
+    /// <summary>
+    /// Restores defaults for values that deserialization can leave unset or invalid.
+    /// </summary>
+    /// <param name="settings">The settings to normalize.</param>
+    private static void Normalize(UserSettings settings)
+    {
+        settings.RecentFiles = (settings.RecentFiles ?? [])
+            .Where(path => !string.IsNullOrWhiteSpace(path))
+            .ToList();
     }
 
     /// <summary>

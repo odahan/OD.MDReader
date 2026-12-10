@@ -12,7 +12,7 @@ namespace MDRead.ViewModels;
 /// </summary>
 internal sealed partial class UpdateViewModel(
     GitHubUpdater updater,
-    DialogService dialogs,
+    IDialogService dialogs,
     Func<bool> prepareToClose,
     Action<bool> finishHandoff) : ObservableObject
 {
@@ -68,6 +68,15 @@ internal sealed partial class UpdateViewModel(
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
+        }
+        catch (Exception exception)
+        {
+            if (manual)
+            {
+                dialogs.ShowMessage(
+                    string.Format(UpdateText.CheckFailedFormat, exception.Message),
+                    UpdateText.Title);
+            }
         }
         finally
         {

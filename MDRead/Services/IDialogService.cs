@@ -43,6 +43,13 @@ internal interface IDialogService
     bool Confirm(string message, string? title = null);
 
     /// <summary>
+    /// Asks whether an available update should be installed.
+    /// </summary>
+    /// <param name="message">The update message to display.</param>
+    /// <returns><see langword="true"/> when the update should be installed.</returns>
+    bool ConfirmUpdate(string message);
+
+    /// <summary>
     /// Displays a yes, no, or cancel confirmation.
     /// </summary>
     /// <param name="message">The question to display.</param>

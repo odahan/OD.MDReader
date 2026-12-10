@@ -13,9 +13,6 @@ internal static class DocumentConstants
     /// <summary>Gets the line-feed string used by the editor and converter.</summary>
     public const string LineFeedString = "\n";
 
-    /// <summary>Gets the Windows line-ending sequence.</summary>
-    public const string WindowsLineEnding = "\r\n";
-
     /// <summary>Gets the HTML file extension.</summary>
     public const string HtmlFileExtension = ".html";
 

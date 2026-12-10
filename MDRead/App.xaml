@@ -220,9 +220,13 @@
                             <Border Background="{TemplateBinding Background}"
                                     BorderBrush="{DynamicResource {x:Static constants:ThemeResourceKeys.MenuBorder}}"
                                     BorderThickness="{x:Static constants:UiStyleConstants.ToolBarBorderThickness}">
-                                <ToolBarPanel IsItemsHost="True"
-                                              Margin="{x:Static constants:UiStyleConstants.ToolBarMargin}"
-                                              Orientation="Horizontal" />
+                                <ScrollViewer HorizontalScrollBarVisibility="Auto"
+                                              VerticalScrollBarVisibility="Disabled"
+                                              Focusable="False">
+                                    <ToolBarPanel IsItemsHost="True"
+                                                  Margin="{x:Static constants:UiStyleConstants.ToolBarMargin}"
+                                                  Orientation="Horizontal" />
+                                </ScrollViewer>
                             </Border>
                         </ControlTemplate>
                     </Setter.Value>
@@ -233,6 +237,7 @@
                 <Setter Property="Foreground"
                         Value="{DynamicResource {x:Static constants:ThemeResourceKeys.MenuForeground}}" />
                 <Setter Property="Background" Value="Transparent" />
+                <Setter Property="ToolBar.OverflowMode" Value="Never" />
                 <Setter Property="Padding"
                         Value="{x:Static constants:UiStyleConstants.ToolBarButtonPadding}" />
                 <Setter Property="Margin"
@@ -269,6 +274,7 @@
                 <Setter Property="Foreground"
                         Value="{DynamicResource {x:Static constants:ThemeResourceKeys.MenuForeground}}" />
                 <Setter Property="Background" Value="Transparent" />
+                <Setter Property="ToolBar.OverflowMode" Value="Never" />
                 <Setter Property="Padding"
                         Value="{x:Static constants:UiStyleConstants.ToolBarButtonPadding}" />
                 <Setter Property="Margin"

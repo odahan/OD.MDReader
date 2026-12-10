@@ -17,6 +17,9 @@ public static class UiText
     /// <summary>Gets the recent-files menu header.</summary>
     public const string RecentFilesMenuItem = "Recent files";
 
+    /// <summary>Gets the clear-recent-files command header.</summary>
+    public const string ClearRecentFilesMenuItem = "Clear recent _files";
+
     /// <summary>Gets the Save command header.</summary>
     public const string SaveMenuItem = "_Save";
 
@@ -35,6 +38,27 @@ public static class UiText
     /// <summary>Gets the Exit command header.</summary>
     public const string ExitMenuItem = "E_xit";
 
+    /// <summary>Gets the Edit menu header.</summary>
+    public const string EditMenu = "_Edit";
+
+    /// <summary>Gets the Undo command header.</summary>
+    public const string UndoMenuItem = "_Undo";
+
+    /// <summary>Gets the Redo command header.</summary>
+    public const string RedoMenuItem = "_Redo";
+
+    /// <summary>Gets the Cut command header.</summary>
+    public const string CutMenuItem = "Cu_t";
+
+    /// <summary>Gets the Copy command header.</summary>
+    public const string CopyMenuItem = "_Copy";
+
+    /// <summary>Gets the Paste command header.</summary>
+    public const string PasteMenuItem = "_Paste";
+
+    /// <summary>Gets the Select All command header.</summary>
+    public const string SelectAllMenuItem = "Select _All";
+
     /// <summary>Gets the View menu header.</summary>
     public const string ViewMenu = "_View";
 
@@ -49,6 +73,9 @@ public static class UiText
 
     /// <summary>Gets the Reload command header.</summary>
     public const string ReloadMenuItem = "_Reload";
+
+    /// <summary>Gets the reopen-last-document menu header.</summary>
+    public const string ReopenLastDocumentMenuItem = "_Reopen last document on startup";
 
     /// <summary>Gets the light-theme command header.</summary>
     public const string LightThemeMenuItem = "_Light theme";
@@ -76,6 +103,24 @@ public static class UiText
 
     /// <summary>Gets the Save As command shortcut text.</summary>
     public const string SaveAsShortcut = "Ctrl+Shift+S";
+
+    /// <summary>Gets the Undo command shortcut text.</summary>
+    public const string UndoShortcut = "Ctrl+Z";
+
+    /// <summary>Gets the Redo command shortcut text.</summary>
+    public const string RedoShortcut = "Ctrl+Y";
+
+    /// <summary>Gets the Cut command shortcut text.</summary>
+    public const string CutShortcut = "Ctrl+X";
+
+    /// <summary>Gets the Copy command shortcut text.</summary>
+    public const string CopyShortcut = "Ctrl+C";
+
+    /// <summary>Gets the Paste command shortcut text.</summary>
+    public const string PasteShortcut = "Ctrl+V";
+
+    /// <summary>Gets the Select All command shortcut text.</summary>
+    public const string SelectAllShortcut = "Ctrl+A";
 
     /// <summary>Gets the level-one heading button text.</summary>
     public const string Heading1Button = "H1";

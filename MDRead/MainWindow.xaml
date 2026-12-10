@@ -30,6 +30,12 @@
         <KeyBinding Key="S"
                     Modifiers="Control+Shift"
                     Command="{Binding SaveAsCommand}" />
+        <KeyBinding Key="B"
+                    Modifiers="Control"
+                    Command="{Binding ApplyBoldCommand}" />
+        <KeyBinding Key="I"
+                    Modifiers="Control"
+                    Command="{Binding ApplyItalicCommand}" />
         <KeyBinding Key="Escape"
                     Command="{Binding ExitPreviewCommand}" />
     </Window.InputBindings>
@@ -57,6 +63,8 @@
                         </Style>
                     </MenuItem.ItemContainerStyle>
                 </MenuItem>
+                <MenuItem Header="{x:Static constants:UiText.ClearRecentFilesMenuItem}"
+                          Command="{Binding ClearRecentFilesCommand}" />
                 <Separator />
                 <MenuItem Header="{x:Static constants:UiText.SaveMenuItem}"
                           Command="{Binding SaveCommand}"
@@ -72,11 +80,34 @@
                           Command="{Binding CreateDesktopShortcutCommand}" />
                 <MenuItem Header="{x:Static constants:UiText.AssociateMarkdownFilesMenuItem}"
                           Command="{Binding AssociateMarkdownFilesCommand}"
-                          IsCheckable="True"
+                          IsCheckable="False"
                           IsChecked="{Binding IsMarkdownFileAssociationRegistered, Mode=OneWay}" />
                 <Separator />
                 <MenuItem Header="{x:Static constants:UiText.ExitMenuItem}"
                           Command="{Binding ExitCommand}" />
+            </MenuItem>
+
+            <MenuItem Header="{x:Static constants:UiText.EditMenu}">
+                <MenuItem Header="{x:Static constants:UiText.UndoMenuItem}"
+                          Command="ApplicationCommands.Undo"
+                          InputGestureText="{x:Static constants:UiText.UndoShortcut}" />
+                <MenuItem Header="{x:Static constants:UiText.RedoMenuItem}"
+                          Command="ApplicationCommands.Redo"
+                          InputGestureText="{x:Static constants:UiText.RedoShortcut}" />
+                <Separator />
+                <MenuItem Header="{x:Static constants:UiText.CutMenuItem}"
+                          Command="ApplicationCommands.Cut"
+                          InputGestureText="{x:Static constants:UiText.CutShortcut}" />
+                <MenuItem Header="{x:Static constants:UiText.CopyMenuItem}"
+                          Command="ApplicationCommands.Copy"
+                          InputGestureText="{x:Static constants:UiText.CopyShortcut}" />
+                <MenuItem Header="{x:Static constants:UiText.PasteMenuItem}"
+                          Command="ApplicationCommands.Paste"
+                          InputGestureText="{x:Static constants:UiText.PasteShortcut}" />
+                <Separator />
+                <MenuItem Header="{x:Static constants:UiText.SelectAllMenuItem}"
+                          Command="ApplicationCommands.SelectAll"
+                          InputGestureText="{x:Static constants:UiText.SelectAllShortcut}" />
             </MenuItem>
 
             <MenuItem Header="{x:Static constants:UiText.ViewMenu}">
@@ -85,24 +116,18 @@
                           InputGestureText="{x:Static constants:UiText.BackShortcut}" />
                 <MenuItem Header="{x:Static constants:UiText.ReloadMenuItem}"
                           Command="{Binding ReloadDocumentCommand}" />
+                <MenuItem Header="{x:Static constants:UiText.ReopenLastDocumentMenuItem}"
+                          IsCheckable="False"
+                          IsChecked="{Binding ReopenLastDocument, Mode=OneWay}"
+                          Command="{Binding ToggleReopenLastDocumentCommand}" />
                 <Separator />
                 <MenuItem Header="{x:Static constants:UiText.LightThemeMenuItem}"
-                          IsCheckable="True"
-                          Command="{Binding UseLightThemeCommand}">
-                    <MenuItem.Style>
-                        <Style TargetType="MenuItem"
-                               BasedOn="{StaticResource {x:Type MenuItem}}">
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding IsDarkTheme}" Value="False">
-                                    <Setter Property="IsChecked" Value="True" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </MenuItem.Style>
-                </MenuItem>
+                          IsCheckable="False"
+                          IsChecked="{Binding IsLightThemeSelected, Mode=OneWay}"
+                          Command="{Binding UseLightThemeCommand}" />
                 <MenuItem Header="{x:Static constants:UiText.DarkThemeMenuItem}"
-                          IsCheckable="True"
-                          IsChecked="{Binding IsDarkTheme}"
+                          IsCheckable="False"
+                          IsChecked="{Binding IsDarkTheme, Mode=OneWay}"
                           Command="{Binding UseDarkThemeCommand}" />
             </MenuItem>
 

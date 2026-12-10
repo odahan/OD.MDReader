@@ -28,6 +28,8 @@ internal partial class MainWindowViewModel : ObservableObject
     private CancellationTokenSource? _renderCancellation;
     private string? _filePath;
     private string _fileFragment = string.Empty;
+    private long _documentVersion;
+    private Encoding _documentEncoding = DocumentTextFile.DefaultEncoding;
     private bool _isDirty;
     private bool _isLoadingDocument;
     private bool _isPreviewReady;
@@ -56,6 +58,12 @@ internal partial class MainWindowViewModel : ObservableObject
 
     [ObservableProperty]
     private bool _isWordWrapEnabled;
+
+    [ObservableProperty]
+    private bool _isDocumentDirty;
+
+    [ObservableProperty]
+    private bool _reopenLastDocument;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="MainWindowViewModel"/> class.
@@ -86,6 +94,7 @@ internal partial class MainWindowViewModel : ObservableObject
         _settings = settingsService.Load();
         _isDarkTheme = ResolveInitialTheme(_settings.IsDark, _startupArguments);
         _isWordWrapEnabled = _settings.IsWordWrapEnabled;
+        _reopenLastDocument = _settings.ReopenLastDocument;
         RefreshRecentFiles();
     }
 
@@ -109,6 +118,28 @@ internal partial class MainWindowViewModel : ObservableObject
 
     /// <summary>Gets the revision identifying the latest generated preview.</summary>
     internal long PreviewRevision { get; private set; }
+
+    /// <summary>Gets the key identifying the document displayed by the latest preview.</summary>
+    internal string PreviewScrollKey =>
+        $"{_documentVersion}:{_filePath}:{_fileFragment}";
+
+    /// <summary>Gets whether the light theme is currently selected.</summary>
+    public bool IsLightThemeSelected => !IsDarkTheme;
+
+    /// <summary>Gets the saved window width, if any.</summary>
+    public double? SavedWindowWidth => _settings.WindowWidth;
+
+    /// <summary>Gets the saved window height, if any.</summary>
+    public double? SavedWindowHeight => _settings.WindowHeight;
+
+    /// <summary>Gets the saved window left position, if any.</summary>
+    public double? SavedWindowLeft => _settings.WindowLeft;
+
+    /// <summary>Gets the saved window top position, if any.</summary>
+    public double? SavedWindowTop => _settings.WindowTop;
+
+    /// <summary>Gets whether the window was maximized when it last closed.</summary>
+    public bool IsSavedWindowMaximized => _settings.IsWindowMaximized;
 
     /// <summary>
     /// Flushes any pending editor changes before synchronizing to the HTML preview.
@@ -140,6 +171,13 @@ internal partial class MainWindowViewModel : ObservableObject
 
         if (startupPath is null)
         {
+            if (_settings.ReopenLastDocument
+                && _settings.RecentFiles.FirstOrDefault(File.Exists) is { } lastPath)
+            {
+                OpenFile(lastPath);
+                return;
+            }
+
             RenderPreview();
             return;
         }
@@ -181,7 +219,12 @@ internal partial class MainWindowViewModel : ObservableObject
         if (DocumentConstants.IsMarkdownFilePath(path))
         {
             OpenFile(path);
+            return;
         }
+
+        StatusText = string.Format(
+            AppText.UnsupportedDroppedFileStatusFormat,
+            path);
     }
 
     /// <summary>
@@ -190,12 +233,12 @@ internal partial class MainWindowViewModel : ObservableObject
     /// <param name="target">The resolved link or drive-qualified reference supplied by WebView2.</param>
     public void OpenPreviewTarget(string target)
     {
-        if (!Uri.TryCreate(NormalizeDriveReference(target), UriKind.Absolute, out var uri))
+        if (!Uri.TryCreate(NormalizePreviewDriveReference(target), UriKind.Absolute, out var uri))
         {
             return;
         }
 
-        if (uri.Host.Equals(WebView2Constants.PreviewVirtualHostName, StringComparison.OrdinalIgnoreCase))
+        if (IsPreviewVirtualHost(uri))
         {
             var path = GetPreviewResourcePath(uri);
             if (path is not null)
@@ -222,6 +265,14 @@ internal partial class MainWindowViewModel : ObservableObject
 
         if (uri.IsFile)
         {
+            if (SecurityConstants.IsRemoteFileUri(uri))
+            {
+                _dialogService.ShowMessage(string.Format(
+                    AppText.BlockedTargetFormat,
+                    target));
+                return;
+            }
+
             OpenLocalFile(uri.LocalPath, uri.Fragment);
             return;
         }
@@ -243,11 +294,12 @@ internal partial class MainWindowViewModel : ObservableObject
         SetDocumentText(string.Empty);
         _filePath = null;
         _fileFragment = string.Empty;
+        _documentVersion++;
+        _documentEncoding = DocumentTextFile.DefaultEncoding;
         ReloadDocumentCommand.NotifyCanExecuteChanged();
         GoBackCommand.NotifyCanExecuteChanged();
         PreviewResourceRoot = null;
-        _isDirty = false;
-        WindowTitle = AppText.UntitledWindowTitle;
+        UpdateDocumentState(isDirty: false);
         StatusText = AppText.NewDocumentStatus;
         RenderPreview();
     }
@@ -274,7 +326,20 @@ internal partial class MainWindowViewModel : ObservableObject
         }
     }
 
+    [RelayCommand(CanExecute = nameof(CanClearRecentFiles))]
+    private void ClearRecentFiles()
+    {
+        _settings.RecentFiles.Clear();
+        SaveSettings();
+        RefreshRecentFiles();
+        StatusText = AppText.RecentFilesClearedStatus;
+    }
+
     [RelayCommand]
+    private void ToggleReopenLastDocument() =>
+        ReopenLastDocument = !ReopenLastDocument;
+
+    [RelayCommand(CanExecute = nameof(CanSaveDocument))]
     private void Save() => SaveCurrent();
 
     [RelayCommand]
@@ -470,7 +535,7 @@ internal partial class MainWindowViewModel : ObservableObject
             return;
         }
 
-        _isDirty = true;
+        UpdateDocumentState(isDirty: true);
         SchedulePreviewRender();
     }
 
@@ -490,7 +555,70 @@ internal partial class MainWindowViewModel : ObservableObject
         SaveSettings();
     }
 
+    partial void OnIsDarkThemeChanged(bool value) =>
+        OnPropertyChanged(nameof(IsLightThemeSelected));
+
+    partial void OnReopenLastDocumentChanged(bool value)
+    {
+        _settings.ReopenLastDocument = value;
+        SaveSettings();
+    }
+
     private bool CanExitPreview() => !IsMarkdownTabSelected;
+
+    private bool CanSaveDocument() => _isDirty;
+
+    private bool CanClearRecentFiles() =>
+        _settings.RecentFiles is { Count: > 0 };
+
+    /// <summary>
+    /// Updates the dirty state, the title bar, and the Save command.
+    /// </summary>
+    /// <param name="isDirty">Whether the document has unsaved changes.</param>
+    private void UpdateDocumentState(bool isDirty)
+    {
+        if (_isDirty != isDirty)
+        {
+            _isDirty = isDirty;
+            IsDocumentDirty = isDirty;
+            SaveCommand.NotifyCanExecuteChanged();
+        }
+
+        WindowTitle = isDirty
+            ? string.Format(
+                AppText.DirtyWindowTitleFormat,
+                _filePath is null
+                    ? AppText.UntitledDocumentName
+                    : Path.GetFileName(_filePath))
+            : _filePath is null
+                ? AppText.UntitledWindowTitle
+                : string.Format(
+                    AppText.WindowTitleFormat,
+                    Path.GetFileName(_filePath));
+    }
+
+    /// <summary>
+    /// Saves the restored window geometry for the next session.
+    /// </summary>
+    /// <param name="width">The restored window width.</param>
+    /// <param name="height">The restored window height.</param>
+    /// <param name="left">The restored window left position.</param>
+    /// <param name="top">The restored window top position.</param>
+    /// <param name="isMaximized">Whether the window was maximized.</param>
+    public void SaveWindowBounds(
+        double width,
+        double height,
+        double left,
+        double top,
+        bool isMaximized)
+    {
+        _settings.WindowWidth = width;
+        _settings.WindowHeight = height;
+        _settings.WindowLeft = left;
+        _settings.WindowTop = top;
+        _settings.IsWindowMaximized = isMaximized;
+        SaveSettings();
+    }
 
     private static bool ResolveInitialTheme(
         bool configuredDarkTheme,
@@ -551,9 +679,27 @@ internal partial class MainWindowViewModel : ObservableObject
     /// <summary>Converts a slash-prefixed Windows drive reference into a file URI.</summary>
     private static string NormalizeDriveReference(string target) =>
         target.Length >= 4 && target[0] == '/' && char.IsAsciiLetter(target[1])
-            && target[2] == ':' && target[3] == '/'
+            && target[2] == ':' && target[3] is '/' or '\\'
             ? "file://" + target
             : target;
+
+    /// <summary>Converts a preview drive reference, with or without a leading slash, into a file URI.</summary>
+    private static string NormalizePreviewDriveReference(string target) =>
+        target.Length >= 3
+        && char.IsAsciiLetter(target[0])
+        && target[1] == ':'
+        && target[2] is '/' or '\\'
+            ? "file:///" + target
+            : NormalizeDriveReference(target);
+
+    /// <summary>Determines whether a URI belongs to the isolated preview resource host.</summary>
+    private static bool IsPreviewVirtualHost(Uri uri) =>
+        uri.Scheme == Uri.UriSchemeHttps
+        && uri.IsDefaultPort
+        && uri.UserInfo.Length == 0
+        && uri.Host.Equals(
+            WebView2Constants.PreviewVirtualHostName,
+            StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Opens a command-line path or URI with an optional Markdown fragment.</summary>
     private void OpenStartupTarget(string target)
@@ -586,10 +732,11 @@ internal partial class MainWindowViewModel : ObservableObject
 
         string fullPath;
         string text;
+        Encoding encoding;
         try
         {
             fullPath = Path.GetFullPath(path);
-            text = File.ReadAllText(fullPath);
+            (text, encoding) = DocumentTextFile.Read(fullPath);
         }
         catch (Exception exception) when (
             exception is IOException
@@ -617,16 +764,23 @@ internal partial class MainWindowViewModel : ObservableObject
         }
 
         SetDocumentText(text);
+        if (!string.Equals(_filePath, fullPath, StringComparison.OrdinalIgnoreCase))
+        {
+            _documentVersion++;
+        }
+
         _filePath = fullPath;
         _fileFragment = fragment;
+        _documentEncoding = encoding;
         ReloadDocumentCommand.NotifyCanExecuteChanged();
         GoBackCommand.NotifyCanExecuteChanged();
         PreviewResourceRoot = Path.GetPathRoot(fullPath);
-        _isDirty = false;
-        RememberFile(fullPath);
-        WindowTitle = string.Format(
-            AppText.WindowTitleFormat,
-            Path.GetFileName(fullPath));
+        UpdateDocumentState(isDirty: false);
+        if (!isReload && !fromHistory)
+        {
+            RememberFile(fullPath);
+        }
+
         StatusText = isReload
             ? string.Format(AppText.ReloadedStatusFormat, fullPath)
             : fullPath;
@@ -662,7 +816,7 @@ internal partial class MainWindowViewModel : ObservableObject
         try
         {
             fullPath = Path.GetFullPath(path);
-            File.WriteAllText(fullPath, MarkdownText, CreateUtf8Encoding());
+            DocumentTextFile.Write(fullPath, MarkdownText, _documentEncoding);
         }
         catch (Exception exception) when (
             exception is IOException
@@ -678,13 +832,15 @@ internal partial class MainWindowViewModel : ObservableObject
 
         var pathChanged = !string.Equals(_filePath, fullPath, StringComparison.Ordinal);
         _filePath = fullPath;
+        if (pathChanged)
+        {
+            _fileFragment = string.Empty;
+        }
+
         ReloadDocumentCommand.NotifyCanExecuteChanged();
         PreviewResourceRoot = Path.GetPathRoot(fullPath);
-        _isDirty = false;
+        UpdateDocumentState(isDirty: false);
         RememberFile(_filePath);
-        WindowTitle = string.Format(
-            AppText.WindowTitleFormat,
-            Path.GetFileName(_filePath));
         StatusText = string.Format(AppText.SavedStatusFormat, _filePath);
         if (pathChanged)
         {
@@ -745,7 +901,9 @@ internal partial class MainWindowViewModel : ObservableObject
             : HtmlTemplates.LightStyles;
         var script = HtmlTemplates.InternalAnchorScript
             + (includePreviewBridge
-                ? HtmlTemplates.ClickInterceptionScript + PreviewSynchronization.CreateScript(PreviewRevision)
+                ? HtmlTemplates.ClickInterceptionScript
+                    + HtmlTemplates.KeyboardInterceptionScript
+                    + PreviewSynchronization.CreateScript(PreviewRevision)
                 : string.Empty)
             + (forceResourceRefresh
                 ? HtmlTemplates.CreateResourceReloadScript(++_previewResourceVersion)
@@ -753,7 +911,7 @@ internal partial class MainWindowViewModel : ObservableObject
             + (fragment.Length > 1 ? HtmlTemplates.CreateInitialAnchorScript(fragment) : string.Empty);
 
         return HtmlTemplates.BuildDocument(
-            BuildBaseTag(),
+            includePreviewBridge ? BuildBaseTag() : string.Empty,
             title,
             includePreviewBridge ? styles + PreviewSynchronization.Styles : styles,
             includePreviewBridge
@@ -817,19 +975,33 @@ internal partial class MainWindowViewModel : ObservableObject
             .Select(Uri.UnescapeDataString)
             .ToArray();
         if (segments.Length == 0 || segments.Any(segment =>
-                segment.EndsWith('.') || segment.EndsWith(' ')
+                segment is "." or ".."
+                || segment.EndsWith('.') || segment.EndsWith(' ')
                 || segment.IndexOfAny(invalidCharacters) >= 0))
         {
             return null;
         }
 
-        return Path.Combine(root, string.Join(Path.DirectorySeparatorChar, segments));
+        var rootPath = Path.GetFullPath(root);
+        var candidate = Path.GetFullPath(Path.Combine(
+            rootPath,
+            string.Join(Path.DirectorySeparatorChar, segments)));
+        var rootPrefix = rootPath.TrimEnd(
+                Path.DirectorySeparatorChar,
+                Path.AltDirectorySeparatorChar)
+            + Path.DirectorySeparatorChar;
+        return candidate.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase)
+            ? candidate
+            : null;
     }
 
     private void OpenLocalFile(string path, string fragment)
     {
         if (!File.Exists(path))
         {
+            StatusText = string.Format(
+                AppText.MissingLocalFileStatusFormat,
+                path);
             return;
         }
 
@@ -847,8 +1019,10 @@ internal partial class MainWindowViewModel : ObservableObject
             return;
         }
 
+        // Windows ignores trailing dots and spaces, so a blocked extension must
+        // still be detected after they are removed.
         if (SecurityConstants.DangerousFileExtensions.Contains(
-            Path.GetExtension(path)))
+            Path.GetExtension(path.TrimEnd('.', ' '))))
         {
             _dialogService.ShowMessage(string.Format(
                 AppText.BlockedTargetFormat,
@@ -876,10 +1050,10 @@ internal partial class MainWindowViewModel : ObservableObject
     private void RememberFile(string path)
     {
         _settings.LastDirectory = Path.GetDirectoryName(path);
+        _settings.RecentFiles ??= [];
         _settings.RecentFiles.RemoveAll(
-            recentPath => recentPath.Equals(
-                path,
-                StringComparison.OrdinalIgnoreCase));
+            recentPath => recentPath is null
+                || recentPath.Equals(path, StringComparison.OrdinalIgnoreCase));
         _settings.RecentFiles.Insert(0, path);
 
         if (_settings.RecentFiles.Count > ApplicationConstants.MaximumRecentFiles)
@@ -908,11 +1082,15 @@ internal partial class MainWindowViewModel : ObservableObject
 
     private void RefreshRecentFiles()
     {
+        _settings.RecentFiles ??= [];
         RecentFiles.Clear();
 
         foreach (var path in _settings.RecentFiles.Where(File.Exists))
         {
-            RecentFiles.Add(new RecentFileEntry(path, path, true));
+            RecentFiles.Add(new RecentFileEntry(
+                Path.GetFileName(path),
+                path,
+                true));
         }
 
         if (RecentFiles.Count == 0)
@@ -922,6 +1100,8 @@ internal partial class MainWindowViewModel : ObservableObject
                 null,
                 false));
         }
+
+        ClearRecentFilesCommand.NotifyCanExecuteChanged();
     }
 
     private static UTF8Encoding CreateUtf8Encoding() =>

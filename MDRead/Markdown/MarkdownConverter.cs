@@ -1,6 +1,8 @@
 using Markdig;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
+using MDRead.Constants;
+using System.Net;
 
 namespace MDRead.Markdown;
 
@@ -50,6 +52,14 @@ internal static class MarkdownConverter
                 link.GetDynamicUrl = null;
             }
         }
+
+        foreach (var autolink in document.Descendants<AutolinkInline>())
+        {
+            if (!IsSafeTarget(autolink.Url))
+            {
+                autolink.Url = string.Empty;
+            }
+        }
     }
 
     /// <summary>
@@ -59,10 +69,37 @@ internal static class MarkdownConverter
     /// <returns><see langword="true"/> for relative targets and approved URI schemes.</returns>
     private static bool IsSafeTarget(string? target)
     {
-        if (string.IsNullOrWhiteSpace(target)
-            || !Uri.TryCreate(target, UriKind.Absolute, out var uri))
+        if (string.IsNullOrWhiteSpace(target))
         {
             return true;
+        }
+
+        // Attributes decode character references before the browser resolves the URL.
+        var decodedTarget = WebUtility.HtmlDecode(target);
+        if (decodedTarget.Any(char.IsControl))
+        {
+            return false;
+        }
+
+        // Scheme-relative and UNC targets can reach a remote host from an exported file.
+        if (decodedTarget.StartsWith("//", StringComparison.Ordinal)
+            || decodedTarget.StartsWith(@"\\", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var colonIndex = decodedTarget.IndexOf(':');
+        var separatorIndex = decodedTarget.IndexOfAny(['/', '\\', '?', '#']);
+        if (colonIndex <= 0 || (separatorIndex >= 0 && colonIndex > separatorIndex))
+        {
+            // No explicit scheme: a fragment or relative path.
+            return true;
+        }
+
+        if (!Uri.TryCreate(decodedTarget, UriKind.Absolute, out var uri)
+            || SecurityConstants.IsRemoteFileUri(uri))
+        {
+            return false;
         }
 
         return uri.Scheme == Uri.UriSchemeHttp

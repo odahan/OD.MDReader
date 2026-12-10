@@ -8,15 +8,20 @@ internal static class AppText
     /// <summary>Gets the application name.</summary>
     public const string ApplicationName = "MDRead";
 
+    /// <summary>Gets the display name used for an unsaved document.</summary>
+    public const string UntitledDocumentName = "Untitled";
+
     /// <summary>Gets the window title used for a new document.</summary>
     public const string UntitledWindowTitle = "MDRead — Untitled";
 
     /// <summary>Gets the window title format for an open document.</summary>
     public const string WindowTitleFormat = "MDRead — {0}";
 
+    /// <summary>Gets the window title format for a document with unsaved changes.</summary>
+    public const string DirtyWindowTitleFormat = "MDRead — {0} *";
+
     /// <summary>Gets the initial status message.</summary>
     public const string ReadyStatus = "Open a Markdown file to begin.";
-
 
     /// <summary>Gets the status message for a new document.</summary>
     public const string NewDocumentStatus = "New document.";
@@ -84,6 +89,17 @@ internal static class AppText
 
     /// <summary>Gets the placeholder displayed when no recent files exist.</summary>
     public const string NoRecentFiles = "(No recent files)";
+
+    /// <summary>Gets the status message displayed after clearing the recent-file list.</summary>
+    public const string RecentFilesClearedStatus = "Recent files cleared.";
+
+    /// <summary>Gets the status format displayed when a linked file is missing.</summary>
+    public const string MissingLocalFileStatusFormat =
+        "The linked file does not exist: {0}";
+
+    /// <summary>Gets the status format displayed when a dropped file is not Markdown.</summary>
+    public const string UnsupportedDroppedFileStatusFormat =
+        "Only Markdown files (.md, .markdown) can be opened: {0}";
 
     /// <summary>Gets the Markdown open-dialog filter.</summary>
     public const string OpenMarkdownFilter = "Markdown files|*.md;*.markdown|All files|*.*";
@@ -160,12 +176,15 @@ internal static class AppText
     public const string AboutMessageFormat =
         "MDRead {0}\nMarkdown reader, editor and standalone HTML exporter.\n\n" +
         "Freeware — Olivier Dahan © 2026\n\n" +
-        "Markdown processing by Markdig 1.3.2 © Alexandre Mutel\n" +
+        "Markdown processing by Markdig {1} © Alexandre Mutel\n" +
         "Licensed under the BSD 2-Clause License.";
 
     /// <summary>Gets the About dialog content.</summary>
     public static string AboutMessage =>
-        string.Format(AboutMessageFormat, ApplicationConstants.Version);
+        string.Format(
+            AboutMessageFormat,
+            ApplicationConstants.Version,
+            ApplicationConstants.MarkdigVersion);
 
     /// <summary>Gets the label of the confirmation button.</summary>
     public const string OkButton = "OK";

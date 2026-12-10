@@ -157,12 +157,18 @@ public sealed class MainWindowViewModelStateTests
         Assert.False(viewModel.IsDarkTheme);
         Assert.False(context.Settings.Settings.IsDark);
         Assert.Contains(HtmlTemplates.LightStyles, viewModel.PreviewHtml);
+        Assert.Contains(
+            "::-webkit-scrollbar-corner{background:#f2f4f7}",
+            HtmlTemplates.LightStyles);
 
         viewModel.UseDarkThemeCommand.Execute(null);
 
         Assert.True(viewModel.IsDarkTheme);
         Assert.True(context.Settings.Settings.IsDark);
         Assert.Contains(HtmlTemplates.DarkStyles, viewModel.PreviewHtml);
+        Assert.Contains(
+            "::-webkit-scrollbar-corner{background:#1e1e1e}",
+            HtmlTemplates.DarkStyles);
         Assert.Equal(2, context.Settings.SaveCount);
     }
 
@@ -179,6 +185,7 @@ public sealed class MainWindowViewModelStateTests
         Assert.Contains("data-md-text=\"exact\">Hello</span>", viewModel.PreviewHtml);
         Assert.Contains(HtmlTemplates.InternalAnchorScript, viewModel.PreviewHtml);
         Assert.Contains(HtmlTemplates.ClickInterceptionScript, viewModel.PreviewHtml);
+        Assert.Contains(HtmlTemplates.KeyboardInterceptionScript, viewModel.PreviewHtml);
         Assert.Contains("<html lang=\"en\">", viewModel.PreviewHtml);
     }
 

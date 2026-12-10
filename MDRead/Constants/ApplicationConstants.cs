@@ -11,7 +11,6 @@ internal static class ApplicationConstants
     /// <summary>Gets the maximum number of recent files retained in settings.</summary>
     public const int MaximumRecentFiles = 10;
 
-
     /// <summary>Gets the light-theme command-line argument.</summary>
     public const string LightThemeArgument = "--light";
 
@@ -23,6 +22,13 @@ internal static class ApplicationConstants
 
     /// <summary>Gets the version of the running application.</summary>
     public static string Version => typeof(ApplicationConstants)
+        .Assembly
+        .GetName()
+        .Version?
+        .ToString(fieldCount: 3) ?? "Unknown";
+
+    /// <summary>Gets the version of the Markdig assembly used for Markdown processing.</summary>
+    public static string MarkdigVersion => typeof(Markdig.Markdown)
         .Assembly
         .GetName()
         .Version?
@@ -59,6 +65,27 @@ internal static class WebView2Constants
     public const string PreviewVirtualHostAddress =
         "https://" + PreviewVirtualHostName + "/";
 
+    /// <summary>Gets the prefix identifying a keyboard command posted by the preview.</summary>
+    public const string PreviewCommandPrefix = "mdread-command:";
+
+    /// <summary>Gets the preview command that closes the document preview tab.</summary>
+    public const string ExitPreviewCommandName = "exit";
+
+    /// <summary>Gets the preview command that saves the document.</summary>
+    public const string SaveCommandName = "save";
+
+    /// <summary>Gets the preview command that saves the document to a new path.</summary>
+    public const string SaveAsCommandName = "save-as";
+
+    /// <summary>Gets the preview command that opens a document.</summary>
+    public const string OpenCommandName = "open";
+
+    /// <summary>Gets the preview command that creates a document.</summary>
+    public const string NewCommandName = "new";
+
+    /// <summary>Gets the preview command that returns to the previous document.</summary>
+    public const string BackCommandName = "back";
+
     /// <summary>Gets the official Microsoft download page for WebView2.</summary>
     public const string DownloadUrl = "https://developer.microsoft.com/microsoft-edge/webview2/consumer/";
 }
@@ -72,25 +99,60 @@ internal static class SecurityConstants
     public static readonly IReadOnlySet<string> DangerousFileExtensions =
         new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            ".exe",
+            ".application",
+            ".appref-ms",
             ".bat",
+            ".chm",
             ".cmd",
             ".com",
-            ".ps1",
-            ".psm1",
-            ".msi",
-            ".vbs",
-            ".vbe",
+            ".cpl",
+            ".exe",
+            ".gadget",
+            ".hta",
+            ".inf",
+            ".ins",
+            ".isp",
+            ".isu",
+            ".jar",
+            ".job",
             ".js",
             ".jse",
+            ".lnk",
+            ".msc",
+            ".msh",
+            ".msh1",
+            ".msh2",
+            ".mshxml",
+            ".msi",
+            ".pif",
+            ".ps1",
+            ".psm1",
+            ".reg",
+            ".scf",
+            ".scr",
+            ".sct",
+            ".settingcontent-ms",
+            ".shb",
+            ".shs",
+            ".sys",
+            ".url",
+            ".vb",
+            ".vbe",
+            ".vbs",
+            ".ws",
             ".wsf",
             ".wsh",
-            ".scr",
-            ".jar",
-            ".reg",
-            ".lnk",
-            ".pif",
-            ".hta",
-            ".cpl"
+            ".xbap"
         };
+
+    /// <summary>
+    /// Determines whether a file URI points to a remote host or network share.
+    /// </summary>
+    /// <param name="uri">The file URI to inspect.</param>
+    /// <returns><see langword="true"/> when the target is remote.</returns>
+    public static bool IsRemoteFileUri(Uri uri) =>
+        uri.IsFile
+        && (uri.Host.Length > 0
+            || uri.LocalPath.StartsWith("//", StringComparison.Ordinal)
+            || uri.LocalPath.StartsWith(@"\\", StringComparison.Ordinal));
 }

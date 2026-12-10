@@ -398,9 +398,12 @@ public sealed class MainWindowViewModelFileTests
         var html = File.ReadAllText(exportPath);
         Assert.Contains("<h1 id=\"export\">Export</h1>", html);
         Assert.Contains("<title>source</title>", html);
-        Assert.Contains("<base href=", html);
+        Assert.DoesNotContain("<base href=", html);
+        Assert.DoesNotContain(WebView2Constants.PreviewVirtualHostAddress, html);
         Assert.Contains(HtmlTemplates.InternalAnchorScript, html);
         Assert.DoesNotContain(HtmlTemplates.ClickInterceptionScript, html);
+        Assert.DoesNotContain(HtmlTemplates.KeyboardInterceptionScript, html);
+        Assert.DoesNotContain(WebView2Constants.PreviewCommandPrefix, html);
         Assert.Equal(
             string.Format(AppText.ExportedStatusFormat, exportPath),
             viewModel.StatusText);
@@ -568,5 +571,210 @@ public sealed class MainWindowViewModelFileTests
         Assert.Equal(
             Path.GetFullPath(newPath),
             context.Settings.Settings.RecentFiles[0]);
+    }
+
+    [Fact]
+    public void NewDocument_EditMarksDirtyAndEnablesSave()
+    {
+        var context = new ViewModelTestContext();
+        var viewModel = context.CreateViewModel();
+
+        Assert.False(viewModel.IsDocumentDirty);
+        Assert.False(viewModel.SaveCommand.CanExecute(null));
+
+        viewModel.MarkdownText = "Unsaved";
+
+        Assert.True(viewModel.IsDocumentDirty);
+        Assert.True(viewModel.SaveCommand.CanExecute(null));
+        Assert.Equal(
+            string.Format(
+                AppText.DirtyWindowTitleFormat,
+                AppText.UntitledDocumentName),
+            viewModel.WindowTitle);
+    }
+
+    [Fact]
+    public void OpenDocument_CleanDocumentDisablesSaveUntilEdited()
+    {
+        using var temporaryDirectory = new TemporaryDirectory();
+        var documentPath = temporaryDirectory.GetPath("clean.md");
+        File.WriteAllText(documentPath, "Clean");
+        var context = new ViewModelTestContext();
+        context.Dialogs.OpenPath = documentPath;
+        var viewModel = context.CreateViewModel();
+
+        viewModel.OpenDocumentCommand.Execute(null);
+
+        Assert.False(viewModel.IsDocumentDirty);
+        Assert.False(viewModel.SaveCommand.CanExecute(null));
+
+        viewModel.MarkdownText = "Changed";
+
+        Assert.True(viewModel.IsDocumentDirty);
+        Assert.True(viewModel.SaveCommand.CanExecute(null));
+        Assert.Equal(
+            string.Format(AppText.DirtyWindowTitleFormat, "clean.md"),
+            viewModel.WindowTitle);
+    }
+
+    [Fact]
+    public void Save_ClearsDirtyStateAndWindowTitle()
+    {
+        using var temporaryDirectory = new TemporaryDirectory();
+        var savePath = temporaryDirectory.GetPath("clean.md");
+        var context = new ViewModelTestContext();
+        context.Dialogs.SavePath = savePath;
+        var viewModel = context.CreateViewModel();
+        viewModel.MarkdownText = "Content";
+
+        viewModel.SaveCommand.Execute(null);
+
+        Assert.False(viewModel.IsDocumentDirty);
+        Assert.False(viewModel.SaveCommand.CanExecute(null));
+        Assert.Equal(
+            string.Format(AppText.WindowTitleFormat, "clean.md"),
+            viewModel.WindowTitle);
+    }
+
+    [Fact]
+    public void Save_PreservesUtf16Encoding()
+    {
+        using var temporaryDirectory = new TemporaryDirectory();
+        var documentPath = temporaryDirectory.GetPath("utf16.md");
+        var utf16 = new UnicodeEncoding(
+            bigEndian: false,
+            byteOrderMark: true,
+            throwOnInvalidBytes: false);
+        File.WriteAllBytes(
+            documentPath,
+            [.. utf16.GetPreamble(), .. utf16.GetBytes("Résumé")]);
+        var context = new ViewModelTestContext();
+        context.Dialogs.OpenPath = documentPath;
+        var viewModel = context.CreateViewModel();
+        viewModel.OpenDocumentCommand.Execute(null);
+        viewModel.MarkdownText = "Résumé modifié";
+
+        viewModel.SaveCommand.Execute(null);
+
+        var bytes = File.ReadAllBytes(documentPath);
+        Assert.True(bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE);
+        Assert.Equal("Résumé modifié", File.ReadAllText(documentPath, Encoding.Unicode));
+    }
+
+    [Fact]
+    public void ReloadAndBack_DoNotReorderRecentFiles()
+    {
+        using var temporaryDirectory = new TemporaryDirectory();
+        var first = temporaryDirectory.GetPath("first.md");
+        var second = temporaryDirectory.GetPath("second.md");
+        File.WriteAllText(first, "First");
+        File.WriteAllText(second, "Second");
+        var context = new ViewModelTestContext();
+        var viewModel = context.CreateViewModel(first);
+        viewModel.InitializePreview();
+        viewModel.OpenDroppedFile(second);
+        viewModel.GoBackCommand.Execute(null);
+
+        viewModel.ReloadDocumentCommand.Execute(null);
+
+        Assert.Equal(
+            [Path.GetFullPath(second), Path.GetFullPath(first)],
+            context.Settings.Settings.RecentFiles);
+    }
+
+    [Fact]
+    public void NewDocument_ChangesPreviewScrollKey()
+    {
+        var context = new ViewModelTestContext();
+        var viewModel = context.CreateViewModel();
+        var initialKey = viewModel.PreviewScrollKey;
+
+        viewModel.NewDocumentCommand.Execute(null);
+
+        Assert.NotEqual(initialKey, viewModel.PreviewScrollKey);
+    }
+
+    [Fact]
+    public void ClearRecentFiles_RemovesEntriesAndDisablesCommand()
+    {
+        using var temporaryDirectory = new TemporaryDirectory();
+        var documentPath = temporaryDirectory.GetPath("recent.md");
+        File.WriteAllText(documentPath, "Recent");
+        var context = new ViewModelTestContext();
+        context.Settings.Settings.RecentFiles = [documentPath];
+        var viewModel = context.CreateViewModel();
+        Assert.True(viewModel.ClearRecentFilesCommand.CanExecute(null));
+
+        viewModel.ClearRecentFilesCommand.Execute(null);
+
+        Assert.Empty(context.Settings.Settings.RecentFiles);
+        Assert.False(viewModel.ClearRecentFilesCommand.CanExecute(null));
+        Assert.Equal(AppText.NoRecentFiles, Assert.Single(viewModel.RecentFiles).DisplayName);
+        Assert.Equal(AppText.RecentFilesClearedStatus, viewModel.StatusText);
+    }
+
+    [Fact]
+    public void ClearRecentFiles_RemainsAvailableForMissingEntries()
+    {
+        using var temporaryDirectory = new TemporaryDirectory();
+        var missingPath = temporaryDirectory.GetPath("missing.md");
+        var context = new ViewModelTestContext();
+        context.Settings.Settings.RecentFiles = [missingPath];
+        var viewModel = context.CreateViewModel();
+
+        Assert.True(viewModel.ClearRecentFilesCommand.CanExecute(null));
+
+        viewModel.ClearRecentFilesCommand.Execute(null);
+
+        Assert.Empty(context.Settings.Settings.RecentFiles);
+    }
+
+    [Fact]
+    public void RecentFiles_UseFileNameForDisplay()
+    {
+        using var temporaryDirectory = new TemporaryDirectory();
+        var documentPath = temporaryDirectory.GetPath("names.md");
+        File.WriteAllText(documentPath, "Named");
+        var context = new ViewModelTestContext();
+        context.Settings.Settings.RecentFiles = [documentPath];
+
+        var viewModel = context.CreateViewModel();
+
+        var entry = Assert.Single(viewModel.RecentFiles);
+        Assert.Equal("names.md", entry.DisplayName);
+        Assert.Equal(documentPath, entry.FilePath);
+    }
+
+    [Fact]
+    public void InitializePreview_ReopensLastDocumentWhenEnabled()
+    {
+        using var temporaryDirectory = new TemporaryDirectory();
+        var documentPath = temporaryDirectory.GetPath("last.md");
+        File.WriteAllText(documentPath, "Last session");
+        var context = new ViewModelTestContext();
+        context.Settings.Settings.ReopenLastDocument = true;
+        context.Settings.Settings.RecentFiles = [documentPath];
+        var viewModel = context.CreateViewModel();
+
+        viewModel.InitializePreview();
+
+        Assert.Equal("Last session", viewModel.MarkdownText);
+        Assert.Equal(documentPath, viewModel.StatusText);
+    }
+
+    [Fact]
+    public void OpenDroppedFile_UnsupportedFileUpdatesStatus()
+    {
+        using var temporaryDirectory = new TemporaryDirectory();
+        var documentPath = temporaryDirectory.GetPath("dropped.txt");
+        File.WriteAllText(documentPath, "Not Markdown");
+        var context = new ViewModelTestContext();
+        var viewModel = context.CreateViewModel();
+
+        viewModel.OpenDroppedFile(documentPath);
+
+        Assert.Equal(
+            string.Format(AppText.UnsupportedDroppedFileStatusFormat, documentPath),
+            viewModel.StatusText);
     }
 }

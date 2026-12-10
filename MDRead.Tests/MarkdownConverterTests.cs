@@ -259,6 +259,50 @@ public sealed class MarkdownConverterTests
         Assert.Contains("Footnote", html);
     }
 
+    [Theory]
+    [InlineData("[x](javascript:alert('x'))", "javascript:")]
+    [InlineData("[x](data:text/html;base64,PHNjcmlwdD4=)", "data:text/html")]
+    [InlineData("[x](//evil.example/path)", "evil.example")]
+    [InlineData("[x](java&#9;script:alert('x'))", "java&#9;script:")]
+    [InlineData("[x](javascript&#58;alert('x'))", "javascript&#58;")]
+    [InlineData("[x](javascript&colon;alert('x'))", "javascript")]
+    [InlineData("[x](&#47;&#47;evil.example/path)", "&#47;&#47;evil.example")]
+    [InlineData("[x](file://server/share/document.md)", "file://server/share/document.md")]
+    public void ToHtml_BlocksUnsafeOrAmbiguousLinkTargets(
+        string markdown,
+        string blockedTarget)
+    {
+        var html = MarkdownConverter.ToHtml(markdown);
+
+        Assert.DoesNotContain(blockedTarget, html);
+        Assert.Contains("href=\"\"", html);
+    }
+
+    [Theory]
+    [InlineData("<javascript:alert('x')>")]
+    [InlineData("<data:text/html,alert>")]
+    public void ToHtml_BlocksUnsafeAutolinkSchemes(string markdown)
+    {
+        var html = MarkdownConverter.ToHtml(markdown);
+
+        Assert.Contains("href=\"\"", html);
+        Assert.DoesNotContain("href=\"javascript:", html.ToLowerInvariant());
+        Assert.DoesNotContain("href=\"data:", html.ToLowerInvariant());
+    }
+
+    [Theory]
+    [InlineData("[Next](chapters/next.md#summary)", "chapters/next.md#summary")]
+    [InlineData("[Top](#pipe-table)", "#pipe-table")]
+    [InlineData("[Drive](C:/docs/guide.md)", "C:/docs/guide.md")]
+    public void ToHtml_KeepsSafeRelativeAndFileTargets(
+        string markdown,
+        string expectedTarget)
+    {
+        var html = MarkdownConverter.ToHtml(markdown);
+
+        Assert.Contains($"href=\"{expectedTarget}\"", html);
+    }
+
     private static int CountOccurrences(string value, string expected)
     {
         var count = 0;

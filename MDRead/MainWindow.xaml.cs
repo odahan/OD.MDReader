@@ -4,10 +4,14 @@ using MDRead.Services;
 using MDRead.ViewModels;
 using Microsoft.Web.WebView2.Core;
 using System.ComponentModel;
+using System.Globalization;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Threading;
 
 namespace MDRead;
@@ -17,13 +21,19 @@ namespace MDRead;
 /// </summary>
 public partial class MainWindow : Window, IEditorTextOperations
 {
+    private const int DwmUseImmersiveDarkMode = 20;
+    private const int DwmUseImmersiveDarkModeBefore20H1 = 19;
+
     private MainWindowViewModel? _viewModel;
-    private bool _isInternalNavigation;
+    private int _pendingInternalNavigations;
     private string? _mappedPreviewResourceRoot;
     private TaskCompletionSource<bool>? _previewReady;
     private ulong? _previewNavigationId;
     private MarkdownSynchronizationHighlight? _markdownHighlight;
     private bool _updateHandoffPending;
+    private string _previewScrollKey = string.Empty;
+    private Point _previewScrollOffset;
+    private bool _hasPreviewScrollOffset;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="MainWindow"/> class.
@@ -32,6 +42,8 @@ public partial class MainWindow : Window, IEditorTextOperations
     {
         InitializeComponent();
         ApplyTheme(ThemePalette.Dark);
+        SourceInitialized += (_, _) =>
+            ApplyTitleBarTheme(_viewModel?.IsDarkTheme ?? true);
     }
 
     /// <summary>
@@ -53,6 +65,7 @@ public partial class MainWindow : Window, IEditorTextOperations
         viewModel.CloseRequested += ViewModel_CloseRequested;
 
         ApplyTheme(ThemePalette.Select(viewModel.IsDarkTheme));
+        ApplySavedWindowPlacement();
         _ = InitializePreviewAsync();
     }
 
@@ -75,11 +88,14 @@ public partial class MainWindow : Window, IEditorTextOperations
     public void PrefixSelectedLines(string prefix)
     {
         var selectionStart = MarkdownEditor.SelectionStart;
-        var selectionEnd = selectionStart + MarkdownEditor.SelectionLength;
+        var selectionLength = MarkdownEditor.SelectionLength;
+        var selectionEnd = selectionStart + selectionLength;
         var editorText = MarkdownEditor.Text;
-        var firstLineStart = editorText.LastIndexOf(
-            DocumentConstants.LineFeed,
-            Math.Max(0, selectionStart - 1)) + 1;
+        var firstLineStart = selectionStart == 0
+            ? 0
+            : editorText.LastIndexOf(
+                DocumentConstants.LineFeed,
+                selectionStart - 1) + 1;
         var lastLineEnd = editorText.IndexOf(DocumentConstants.LineFeed, selectionEnd);
 
         if (lastLineEnd < 0)
@@ -87,13 +103,50 @@ public partial class MainWindow : Window, IEditorTextOperations
             lastLineEnd = editorText.Length;
         }
 
-        MarkdownEditor.Select(firstLineStart, lastLineEnd - firstLineStart);
-        MarkdownEditor.SelectedText = string.Join(
+        var originalBlock = editorText[firstLineStart..lastLineEnd];
+        var prefixedBlock = string.Join(
             DocumentConstants.LineFeedString,
-            editorText[firstLineStart..lastLineEnd]
+            originalBlock
                 .Split(DocumentConstants.LineFeed)
                 .Select(line => prefix + line));
+
+        MarkdownEditor.Select(firstLineStart, originalBlock.Length);
+        MarkdownEditor.SelectedText = prefixedBlock;
+
+        var newStart = selectionStart
+            + (CountLineFeeds(editorText, firstLineStart, selectionStart) + 1)
+            * prefix.Length;
+        var prefixesBeforeEnd = selectionLength == 0
+            ? CountLineFeeds(editorText, firstLineStart, selectionEnd) + 1
+            : CountLineFeeds(editorText, firstLineStart, selectionEnd)
+                + (selectionEnd > 0
+                    && editorText[selectionEnd - 1] == DocumentConstants.LineFeed
+                        ? 0
+                        : 1);
+        var newEnd = selectionEnd + prefixesBeforeEnd * prefix.Length;
+
+        var blockEnd = firstLineStart + prefixedBlock.Length;
+        var clampedStart = Math.Min(newStart, blockEnd);
+        var clampedEnd = Math.Min(newEnd, blockEnd);
+        MarkdownEditor.Select(
+            clampedStart,
+            Math.Max(0, clampedEnd - clampedStart));
         MarkdownEditor.Focus();
+    }
+
+    /// <summary>Counts line feeds within a text range.</summary>
+    private static int CountLineFeeds(string text, int start, int end)
+    {
+        var count = 0;
+        for (var index = start; index < end; index++)
+        {
+            if (text[index] == DocumentConstants.LineFeed)
+            {
+                count++;
+            }
+        }
+
+        return count;
     }
 
     /// <inheritdoc />
@@ -199,11 +252,14 @@ public partial class MainWindow : Window, IEditorTextOperations
             return;
         }
 
+        PreviewBrowser.CoreWebView2.Settings.AreDevToolsEnabled = false;
+        PreviewBrowser.CoreWebView2.Settings.AreBrowserAcceleratorKeysEnabled = false;
         PreviewBrowser.CoreWebView2.NavigationStarting += Preview_NavigationStarting;
         PreviewBrowser.CoreWebView2.DOMContentLoaded += Preview_DOMContentLoaded;
         PreviewBrowser.CoreWebView2.NavigationCompleted += Preview_NavigationCompleted;
         PreviewBrowser.CoreWebView2.NewWindowRequested += Preview_NewWindowRequested;
         PreviewBrowser.CoreWebView2.WebMessageReceived += Preview_WebMessageReceived;
+        PreviewBrowser.PreviewKeyDown += Preview_PreviewKeyDown;
         ViewModel.InitializePreview();
         FocusPreview();
     }
@@ -236,19 +292,73 @@ public partial class MainWindow : Window, IEditorTextOperations
         }
     }
 
-    private void NavigatePreview(string html)
+    private async void NavigatePreview(string html)
     {
         if (PreviewBrowser.CoreWebView2 is null)
         {
             return;
         }
 
+        var revision = ViewModel.PreviewRevision;
+        var scrollKey = ViewModel.PreviewScrollKey;
+        var restoreScroll = _hasPreviewScrollOffset
+            && string.Equals(
+                scrollKey,
+                _previewScrollKey,
+                StringComparison.Ordinal);
+        if (!string.Equals(
+                scrollKey,
+                _previewScrollKey,
+                StringComparison.Ordinal))
+        {
+            _previewScrollKey = scrollKey;
+            _previewScrollOffset = default;
+            _hasPreviewScrollOffset = false;
+        }
+
+        var scrollOffset = default(Point);
+        if (restoreScroll)
+        {
+            scrollOffset = await CapturePreviewScrollAsync();
+            if (revision != ViewModel.PreviewRevision
+                || !string.Equals(
+                    html,
+                    ViewModel.PreviewHtml,
+                    StringComparison.Ordinal))
+            {
+                return;
+            }
+        }
+
+        _previewScrollOffset = scrollOffset;
+        _hasPreviewScrollOffset = true;
         ConfigurePreviewResourceMapping(ViewModel.PreviewResourceRoot);
         _previewReady?.TrySetResult(false);
         _previewReady = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         _previewNavigationId = null;
-        _isInternalNavigation = true;
+        _pendingInternalNavigations++;
         PreviewBrowser.NavigateToString(html);
+    }
+
+    /// <summary>Reads the current preview scroll offset before a re-render replaces the document.</summary>
+    private async Task<Point> CapturePreviewScrollAsync()
+    {
+        try
+        {
+            var result = await PreviewBrowser.ExecuteScriptAsync(
+                "JSON.stringify([window.scrollX||0,window.scrollY||0])");
+            var serialized = JsonSerializer.Deserialize<string>(result);
+            var values = serialized is null
+                ? null
+                : JsonSerializer.Deserialize<double[]>(serialized);
+            return values is { Length: 2 }
+                ? new Point(values[0], values[1])
+                : default;
+        }
+        catch (Exception)
+        {
+            return default;
+        }
     }
 
     /// <summary>
@@ -392,10 +502,137 @@ public partial class MainWindow : Window, IEditorTextOperations
         SetBrush(ThemeResourceKeys.ScrollTrack, palette.ScrollTrack);
         SetBrush(ThemeResourceKeys.ScrollThumb, palette.ScrollThumb);
         SetBrush(ThemeResourceKeys.ScrollThumbHover, palette.ScrollThumbHover);
+        // The default ScrollViewer template paints the corner between its two
+        // scrollbars with SystemColors.ControlBrushKey.
+        MarkdownEditor.Resources[SystemColors.ControlBrushKey] =
+            ThemeBrushFactory.Create(palette.ScrollTrack);
+        PreviewBrowser.DefaultBackgroundColor =
+            System.Drawing.ColorTranslator.FromHtml(palette.WindowBackground);
+        ApplyTitleBarTheme(palette == ThemePalette.Dark);
     }
 
     private void SetBrush(string resourceKey, string color) =>
         Resources[resourceKey] = ThemeBrushFactory.Create(color);
+
+    /// <summary>Restores the window geometry saved during the previous session.</summary>
+    private void ApplySavedWindowPlacement()
+    {
+        if (ViewModel.SavedWindowWidth is { } width
+            && double.IsFinite(width)
+            && width > 0)
+        {
+            Width = Math.Max(MinWidth, width);
+        }
+
+        if (ViewModel.SavedWindowHeight is { } height
+            && double.IsFinite(height)
+            && height > 0)
+        {
+            Height = Math.Max(MinHeight, height);
+        }
+
+        if (ViewModel.SavedWindowLeft is { } left
+            && ViewModel.SavedWindowTop is { } top
+            && double.IsFinite(left)
+            && double.IsFinite(top))
+        {
+            var windowBounds = new Rect(left, top, Width, Height);
+            var virtualScreen = new Rect(
+                SystemParameters.VirtualScreenLeft,
+                SystemParameters.VirtualScreenTop,
+                SystemParameters.VirtualScreenWidth,
+                SystemParameters.VirtualScreenHeight);
+            if (virtualScreen.IntersectsWith(windowBounds))
+            {
+                WindowStartupLocation = WindowStartupLocation.Manual;
+                Left = left;
+                Top = top;
+            }
+        }
+
+        if (ViewModel.IsSavedWindowMaximized)
+        {
+            WindowState = WindowState.Maximized;
+        }
+    }
+
+    /// <summary>Applies the Windows immersive dark-mode title bar when supported.</summary>
+    private void ApplyTitleBarTheme(bool isDarkTheme)
+    {
+        var handle = new WindowInteropHelper(this).Handle;
+        if (handle == IntPtr.Zero)
+        {
+            return;
+        }
+
+        var enabled = isDarkTheme ? 1 : 0;
+        if (DwmSetWindowAttribute(
+                handle,
+                DwmUseImmersiveDarkMode,
+                ref enabled,
+                sizeof(int)) != 0)
+        {
+            DwmSetWindowAttribute(
+                handle,
+                DwmUseImmersiveDarkModeBefore20H1,
+                ref enabled,
+                sizeof(int));
+        }
+    }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(
+        IntPtr windowHandle,
+        int attribute,
+        ref int attributeValue,
+        int attributeSize);
+
+    /// <summary>Forwards preview-tab accelerators that must not reach the browser engine.</summary>
+    private void Preview_PreviewKeyDown(object sender, KeyEventArgs eventArgs)
+    {
+        var key = eventArgs.Key == Key.System
+            ? eventArgs.SystemKey
+            : eventArgs.Key;
+        var commandName = (key, Keyboard.Modifiers) switch
+        {
+            (Key.Escape, ModifierKeys.None) => WebView2Constants.ExitPreviewCommandName,
+            (Key.S, ModifierKeys.Control) => WebView2Constants.SaveCommandName,
+            (Key.S, ModifierKeys.Control | ModifierKeys.Shift) =>
+                WebView2Constants.SaveAsCommandName,
+            (Key.O, ModifierKeys.Control) => WebView2Constants.OpenCommandName,
+            (Key.N, ModifierKeys.Control) => WebView2Constants.NewCommandName,
+            (Key.Left, ModifierKeys.Alt) => WebView2Constants.BackCommandName,
+            _ => null
+        };
+
+        if (commandName is null)
+        {
+            return;
+        }
+
+        eventArgs.Handled = true;
+        ExecutePreviewCommand(commandName);
+    }
+
+    /// <summary>Executes a keyboard command posted by the preview page.</summary>
+    private void ExecutePreviewCommand(string commandName)
+    {
+        ICommand? command = commandName switch
+        {
+            WebView2Constants.ExitPreviewCommandName => ViewModel.ExitPreviewCommand,
+            WebView2Constants.SaveCommandName => ViewModel.SaveCommand,
+            WebView2Constants.SaveAsCommandName => ViewModel.SaveAsCommand,
+            WebView2Constants.OpenCommandName => ViewModel.OpenDocumentCommand,
+            WebView2Constants.NewCommandName => ViewModel.NewDocumentCommand,
+            WebView2Constants.BackCommandName => ViewModel.GoBackCommand,
+            _ => null
+        };
+
+        if (command?.CanExecute(null) == true)
+        {
+            command.Execute(null);
+        }
+    }
 
     private void Preview_NavigationStarting(
         object? sender,
@@ -409,9 +646,9 @@ public partial class MainWindow : Window, IEditorTextOperations
         }
 
         // NavigateToString is the only navigation initiated by the application itself.
-        if (_isInternalNavigation)
+        if (_pendingInternalNavigations > 0)
         {
-            _isInternalNavigation = false;
+            _pendingInternalNavigations--;
             _previewNavigationId = eventArgs.NavigationId;
             return;
         }
@@ -424,7 +661,24 @@ public partial class MainWindow : Window, IEditorTextOperations
         if (eventArgs.NavigationId == _previewNavigationId)
         {
             _previewReady?.TrySetResult(true);
+            RestorePreviewScroll();
         }
+    }
+
+    /// <summary>Restores the preview scroll offset after a re-render.</summary>
+    private void RestorePreviewScroll()
+    {
+        if (!_hasPreviewScrollOffset
+            || (_previewScrollOffset.X <= 0 && _previewScrollOffset.Y <= 0))
+        {
+            return;
+        }
+
+        var x = _previewScrollOffset.X.ToString("0.##", CultureInfo.InvariantCulture);
+        var y = _previewScrollOffset.Y.ToString("0.##", CultureInfo.InvariantCulture);
+        _ = PreviewBrowser.ExecuteScriptAsync(
+            $"window.addEventListener('load',function(){{window.scrollTo({x},{y});}},{{once:true}});" +
+            $"window.scrollTo({x},{y});");
     }
 
     private void Preview_NavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs eventArgs)
@@ -447,6 +701,11 @@ public partial class MainWindow : Window, IEditorTextOperations
         object? sender,
         CoreWebView2WebMessageReceivedEventArgs eventArgs)
     {
+        if (!IsAllowedPreviewMessageSource(eventArgs.Source))
+        {
+            return;
+        }
+
         string target;
         try
         {
@@ -458,17 +717,50 @@ public partial class MainWindow : Window, IEditorTextOperations
             return;
         }
 
+        if (string.IsNullOrEmpty(target))
+        {
+            return;
+        }
+
+        if (target.StartsWith(
+                WebView2Constants.PreviewCommandPrefix,
+                StringComparison.Ordinal))
+        {
+            var commandName = target[WebView2Constants.PreviewCommandPrefix.Length..];
+            Dispatcher.BeginInvoke(() => ExecutePreviewCommand(commandName));
+            return;
+        }
+
         Dispatcher.BeginInvoke(() => ViewModel.OpenPreviewTarget(target));
+    }
+
+    /// <summary>Determines whether a web message originates from the isolated preview document.</summary>
+    private static bool IsAllowedPreviewMessageSource(string source)
+    {
+        if (string.IsNullOrEmpty(source)
+            || source.Equals("about:blank", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return Uri.TryCreate(source, UriKind.Absolute, out var uri)
+            && uri.Scheme == Uri.UriSchemeHttps
+            && uri.IsDefaultPort
+            && uri.UserInfo.Length == 0
+            && uri.Host.Equals(
+                WebView2Constants.PreviewVirtualHostName,
+                StringComparison.OrdinalIgnoreCase);
     }
 
     private void ViewModel_CloseRequested(object? sender, EventArgs eventArgs) => Close();
 
     private void Window_PreviewDragOver(object sender, DragEventArgs eventArgs)
     {
-        eventArgs.Effects = TryGetDroppedMarkdownPath(eventArgs.Data, out _)
-            ? DragDropEffects.Copy
-            : DragDropEffects.None;
-        eventArgs.Handled = true;
+        if (TryGetDroppedMarkdownPath(eventArgs.Data, out _))
+        {
+            eventArgs.Effects = DragDropEffects.Copy;
+            eventArgs.Handled = true;
+        }
     }
 
     private void Window_PreviewDrop(object sender, DragEventArgs eventArgs)
@@ -476,9 +768,15 @@ public partial class MainWindow : Window, IEditorTextOperations
         if (TryGetDroppedMarkdownPath(eventArgs.Data, out var path))
         {
             ViewModel.OpenDroppedFile(path);
+            eventArgs.Handled = true;
+            return;
         }
 
-        eventArgs.Handled = true;
+        if (eventArgs.Data.GetDataPresent(DataFormats.FileDrop)
+            && eventArgs.Data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } paths)
+        {
+            ViewModel.OpenDroppedFile(paths[0]);
+        }
     }
 
     private void Window_Closing(object? sender, CancelEventArgs eventArgs)
@@ -486,6 +784,20 @@ public partial class MainWindow : Window, IEditorTextOperations
         if (_updateHandoffPending || (_viewModel is not null && !_viewModel.CanClose()))
         {
             eventArgs.Cancel = true;
+            return;
+        }
+
+        if (_viewModel is not null)
+        {
+            var bounds = WindowState == WindowState.Normal
+                ? new Rect(Left, Top, Width, Height)
+                : RestoreBounds;
+            _viewModel.SaveWindowBounds(
+                bounds.Width,
+                bounds.Height,
+                bounds.Left,
+                bounds.Top,
+                WindowState == WindowState.Maximized);
         }
     }
 
