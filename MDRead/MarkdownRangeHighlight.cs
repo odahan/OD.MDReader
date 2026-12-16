@@ -8,9 +8,9 @@ using System.Windows.Threading;
 namespace MDRead;
 
 /// <summary>
-/// Temporarily marks a source range without making it a replaceable editor selection.
+/// Marks a source range independently of the editor's keyboard focus.
 /// </summary>
-internal sealed class MarkdownSynchronizationHighlight : Adorner
+internal sealed class MarkdownRangeHighlight : Adorner
 {
     private static readonly Brush Fill = CreateHighlightBrush(74);
     private static readonly Pen Underline = CreateUnderline();
@@ -18,24 +18,29 @@ internal sealed class MarkdownSynchronizationHighlight : Adorner
     private readonly TextBox _editor;
     private readonly AdornerLayer _layer;
     private readonly MarkdownSourceRange _range;
-    private readonly DispatcherTimer _timer;
+    private readonly DispatcherTimer? _timer;
+    private bool _isRemoved;
 
-    private MarkdownSynchronizationHighlight(TextBox editor, AdornerLayer layer, MarkdownSourceRange range)
+    private MarkdownRangeHighlight(
+        TextBox editor,
+        AdornerLayer layer,
+        MarkdownSourceRange range,
+        TimeSpan? duration)
         : base(editor)
     {
         _editor = editor;
         _layer = layer;
         _range = range;
         IsHitTestVisible = false;
-        _timer = new DispatcherTimer
+        if (duration is { } interval)
         {
-            Interval = TimeSpan.FromMilliseconds(PreviewSynchronization.HighlightDurationMilliseconds)
-        };
-        _timer.Tick += Expire;
+            _timer = new DispatcherTimer { Interval = interval };
+            _timer.Tick += Expire;
+        }
     }
 
     /// <summary>Shows the highlight in the editor's adorner layer.</summary>
-    public static MarkdownSynchronizationHighlight? Show(TextBox editor, MarkdownSourceRange range)
+    public static MarkdownRangeHighlight? Show(TextBox editor, MarkdownSourceRange range, TimeSpan? duration = null)
     {
         var layer = AdornerLayer.GetAdornerLayer(editor);
         if (layer is null)
@@ -43,25 +48,29 @@ internal sealed class MarkdownSynchronizationHighlight : Adorner
             return null;
         }
 
-        var highlight = new MarkdownSynchronizationHighlight(editor, layer, range);
+        var highlight = new MarkdownRangeHighlight(editor, layer, range, duration);
         layer.Add(highlight);
         editor.TextChanged += highlight.ClearOnEdit;
         editor.Unloaded += highlight.Expire;
         editor.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler(highlight.OnScrollChanged));
-        highlight._timer.Start();
+        highlight._timer?.Start();
         return highlight;
     }
 
     /// <summary>Removes the highlight and releases its event handlers.</summary>
     public void Remove()
     {
-        if (!_timer.IsEnabled)
+        if (_isRemoved)
         {
             return;
         }
 
-        _timer.Stop();
-        _timer.Tick -= Expire;
+        _isRemoved = true;
+        if (_timer is not null)
+        {
+            _timer.Stop();
+            _timer.Tick -= Expire;
+        }
         _editor.TextChanged -= ClearOnEdit;
         _editor.Unloaded -= Expire;
         _editor.RemoveHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler(OnScrollChanged));

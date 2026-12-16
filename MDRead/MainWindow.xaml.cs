@@ -29,7 +29,7 @@ public partial class MainWindow : Window, IEditorTextOperations
     private string? _mappedPreviewResourceRoot;
     private TaskCompletionSource<bool>? _previewReady;
     private ulong? _previewNavigationId;
-    private MarkdownSynchronizationHighlight? _markdownHighlight;
+    private MarkdownRangeHighlight? _markdownHighlight;
     private bool _updateHandoffPending;
     private string _previewScrollKey = string.Empty;
     private Point _previewScrollOffset;
@@ -253,7 +253,6 @@ public partial class MainWindow : Window, IEditorTextOperations
         }
 
         PreviewBrowser.CoreWebView2.Settings.AreDevToolsEnabled = false;
-        PreviewBrowser.CoreWebView2.Settings.AreBrowserAcceleratorKeysEnabled = false;
         PreviewBrowser.CoreWebView2.NavigationStarting += Preview_NavigationStarting;
         PreviewBrowser.CoreWebView2.DOMContentLoaded += Preview_DOMContentLoaded;
         PreviewBrowser.CoreWebView2.NavigationCompleted += Preview_NavigationCompleted;
@@ -469,22 +468,37 @@ public partial class MainWindow : Window, IEditorTextOperations
             UpdateLayout();
             MarkdownEditor.Focus();
             MarkdownEditor.Select(match.Start, 0);
-            MarkdownEditor.ScrollToLine(MarkdownEditor.GetLineIndexFromCharacterIndex(match.Start));
-            MarkdownEditor.UpdateLayout();
-            var caretBounds = MarkdownEditor.GetRectFromCharacterIndex(match.Start);
-            if (!caretBounds.IsEmpty && (caretBounds.X < 0 || caretBounds.X >= MarkdownEditor.ViewportWidth))
-            {
-                MarkdownEditor.ScrollToHorizontalOffset(
-                    Math.Max(0, MarkdownEditor.HorizontalOffset + caretBounds.X - MarkdownEditor.ViewportWidth / 3));
-            }
+            ScrollMarkdownTo(match.Start);
 
             _markdownHighlight?.Remove();
-            _markdownHighlight = MarkdownSynchronizationHighlight.Show(MarkdownEditor, match);
+            _markdownHighlight = MarkdownRangeHighlight.Show(
+                MarkdownEditor,
+                match,
+                TimeSpan.FromMilliseconds(PreviewSynchronization.HighlightDurationMilliseconds));
             ViewModel.StatusText = AppText.MarkdownSynchronizedStatus;
         }
         catch (Exception)
         {
             ViewModel.StatusText = AppText.MarkdownSynchronizationNotFoundStatus;
+        }
+    }
+
+    /// <summary>Brings a character into view, including in an unwrapped line.</summary>
+    private void ScrollMarkdownTo(int index)
+    {
+        var line = MarkdownEditor.GetLineIndexFromCharacterIndex(index);
+        if (line < 0)
+        {
+            return;
+        }
+
+        MarkdownEditor.ScrollToLine(line);
+        MarkdownEditor.UpdateLayout();
+        var bounds = MarkdownEditor.GetRectFromCharacterIndex(index);
+        if (!bounds.IsEmpty && (bounds.X < 0 || bounds.X >= MarkdownEditor.ViewportWidth))
+        {
+            MarkdownEditor.ScrollToHorizontalOffset(
+                Math.Max(0, MarkdownEditor.HorizontalOffset + bounds.X - MarkdownEditor.ViewportWidth / 3));
         }
     }
 

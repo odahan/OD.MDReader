@@ -209,7 +209,15 @@
             <TabItem x:Name="MarkdownTab"
                      Header="{x:Static constants:UiText.MarkdownTabHeader}"
                      IsSelected="{Binding IsMarkdownTabSelected, Mode=OneWayToSource}">
-                <DockPanel>
+                <DockPanel PreviewKeyDown="MarkdownPane_PreviewKeyDown">
+                    <DockPanel.InputBindings>
+                        <KeyBinding Key="F" Modifiers="Control" Command="ApplicationCommands.Find" />
+                        <KeyBinding Key="H" Modifiers="Control" Command="ApplicationCommands.Replace" />
+                    </DockPanel.InputBindings>
+                    <DockPanel.CommandBindings>
+                        <CommandBinding Command="ApplicationCommands.Find" Executed="Find_Executed" />
+                        <CommandBinding Command="ApplicationCommands.Replace" Executed="Replace_Executed" />
+                    </DockPanel.CommandBindings>
                     <ToolBar DockPanel.Dock="Top">
                         <Button Content="{x:Static constants:UiText.SynchronizeHtmlButton}"
                                 Command="{Binding SynchronizeHtmlCommand}"
@@ -278,10 +286,84 @@
                                       ToolTip="{x:Static constants:UiText.WordWrapToolTip}" />
                     </ToolBar>
 
+                    <Border x:Name="MarkdownSearchBar"
+                            DockPanel.Dock="Top"
+                            Visibility="Collapsed"
+                            Padding="8,4"
+                            Background="{DynamicResource {x:Static constants:ThemeResourceKeys.MenuBackground}}"
+                            BorderBrush="{DynamicResource {x:Static constants:ThemeResourceKeys.MenuBorder}}"
+                            BorderThickness="0,0,0,1">
+                        <Border.Resources>
+                            <Style TargetType="Button"
+                                   BasedOn="{StaticResource {x:Static ToolBar.ButtonStyleKey}}" />
+                            <Style TargetType="Label">
+                                <Setter Property="Foreground"
+                                        Value="{DynamicResource {x:Static constants:ThemeResourceKeys.MenuForeground}}" />
+                            </Style>
+                            <Style TargetType="TextBox">
+                                <Setter Property="Background"
+                                        Value="{DynamicResource {x:Static constants:ThemeResourceKeys.EditorBackground}}" />
+                                <Setter Property="Foreground"
+                                        Value="{DynamicResource {x:Static constants:ThemeResourceKeys.EditorForeground}}" />
+                                <Setter Property="VerticalContentAlignment" Value="Center" />
+                            </Style>
+                        </Border.Resources>
+                        <StackPanel>
+                            <DockPanel>
+                                <Button x:Name="CloseMarkdownSearchButton"
+                                        DockPanel.Dock="Right"
+                                        Padding="8,2"
+                                        Content="{x:Static constants:UiText.CloseSearchButton}"
+                                        Click="CloseMarkdownSearch_Click" />
+                                <Label Width="76"
+                                       Content="{x:Static constants:UiText.FindLabel}"
+                                       Target="{Binding ElementName=MarkdownFindText}" />
+                                <TextBox x:Name="MarkdownFindText"
+                                         Width="200"
+                                         TextChanged="MarkdownSearch_TextChanged" />
+                                <Button x:Name="FindPreviousButton"
+                                        Margin="6,0,0,0"
+                                        Padding="8,2"
+                                        Content="{x:Static constants:UiText.FindPreviousButton}"
+                                        Click="FindPrevious_Click" />
+                                <Button x:Name="FindNextButton"
+                                        Margin="4,0,0,0"
+                                        Padding="8,2"
+                                        Content="{x:Static constants:UiText.FindNextButton}"
+                                        Click="FindNext_Click" />
+                                <TextBlock x:Name="MarkdownSearchStatus"
+                                           Margin="8,0"
+                                           VerticalAlignment="Center"
+                                           Foreground="{DynamicResource {x:Static constants:ThemeResourceKeys.MenuForeground}}" />
+                            </DockPanel>
+                            <DockPanel x:Name="MarkdownReplaceRow"
+                                       Margin="0,4,0,0"
+                                       LastChildFill="False"
+                                       Visibility="Collapsed">
+                                <Label Width="76"
+                                       Content="{x:Static constants:UiText.ReplaceLabel}"
+                                       Target="{Binding ElementName=MarkdownReplacementText}" />
+                                <TextBox x:Name="MarkdownReplacementText"
+                                         Width="200" />
+                                <Button x:Name="ReplaceMatchButton"
+                                        Margin="6,0,0,0"
+                                        Padding="8,2"
+                                        Content="{x:Static constants:UiText.ReplaceMatchButton}"
+                                        Click="ReplaceMatch_Click" />
+                                <Button x:Name="ReplaceAllButton"
+                                        Margin="4,0,0,0"
+                                        Padding="8,2"
+                                        Content="{x:Static constants:UiText.ReplaceAllButton}"
+                                        Click="ReplaceAll_Click" />
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
+
                     <TextBox x:Name="MarkdownEditor"
                              Text="{Binding MarkdownText, UpdateSourceTrigger=PropertyChanged}"
                              AcceptsReturn="True"
                              AcceptsTab="True"
+                             TextChanged="MarkdownSearch_TextChanged"
                              FontFamily="{x:Static constants:UiLayoutConstants.EditorFontFamily}"
                              FontSize="{x:Static constants:UiLayoutConstants.EditorFontSize}"
                              VerticalScrollBarVisibility="Auto"

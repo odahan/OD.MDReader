@@ -63,6 +63,9 @@ The target tab opens, scrolls to the match, and highlights it for 2.5 seconds. R
 | Bold | `Ctrl+B` |
 | Italic | `Ctrl+I` |
 | Undo / Redo | `Ctrl+Z` / `Ctrl+Y` |
+| Find in the active HTML or Markdown tab | `Ctrl+F` |
+| Find and replace in Markdown | `Ctrl+H` |
+| Print the HTML preview | `Ctrl+P` |
 | Cut / Copy / Paste | `Ctrl+X` / `Ctrl+C` / `Ctrl+V` |
 
 The Save, Open, New, Back, and Save as shortcuts also work while the HTML preview has keyboard focus.

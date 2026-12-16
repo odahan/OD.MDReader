@@ -173,6 +173,39 @@ public static class UiText
     /// <summary>Gets the word-wrap switch text.</summary>
     public const string WordWrapButton = "Wrap";
 
+    /// <summary>Gets the label for the search term.</summary>
+    public const string FindLabel = "Find";
+
+    /// <summary>Gets the label for the replacement text.</summary>
+    public const string ReplaceLabel = "Replace with";
+
+    /// <summary>Gets the button text for finding the previous match.</summary>
+    public const string FindPreviousButton = "Previous";
+
+    /// <summary>Gets the button text for finding the next match.</summary>
+    public const string FindNextButton = "Next";
+
+    /// <summary>Gets the button text for replacing the selected match.</summary>
+    public const string ReplaceMatchButton = "Replace";
+
+    /// <summary>Gets the button text for replacing all matches.</summary>
+    public const string ReplaceAllButton = "Replace All";
+
+    /// <summary>Gets the button text for closing the search bar.</summary>
+    public const string CloseSearchButton = "Close";
+
+    /// <summary>Gets the message shown when the search term has no matches.</summary>
+    public const string NoSearchMatches = "No matches";
+
+    /// <summary>Gets the format for the location of the current search match.</summary>
+    public const string SearchMatchLocation = "Line {0}, column {1}";
+
+    /// <summary>Gets the confirmation shown when the last match was replaced.</summary>
+    public const string LastSearchMatchReplaced = "Last match replaced";
+
+    /// <summary>Gets the confirmation shown after replacing all matches.</summary>
+    public const string AllSearchMatchesReplaced = "All matches replaced";
+
     /// <summary>Gets the HTML synchronization button text.</summary>
     public const string SynchronizeHtmlButton = "Sync HTML";
 
